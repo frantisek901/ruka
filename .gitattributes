@@ -1,0 +1,12 @@
+* text=auto eol=lf
+
+# Binary media never gets text handling or a text diff
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.heic binary
+*.mp4 binary
+*.pdf binary
+*.npz binary
+*.docx binary
+*.xlsx binary

@@ -1,0 +1,116 @@
+# Abstraktní ruka, verze 1.
+#
+# Zápěstí vlevo (x = 0), konečky prstů vpravo (x > 130). Prsty jsou rovnoběžné
+# s osou x, palec vyčnívá do kladného y. Ruka leží na stole, výšky jsou v mm
+# nad deskou.
+#
+# Tento soubor je zdroj pravdy pro tvar ruky. Když chceš ruku upravit, změň
+# čísla tady -- a spusť `ruka render hands/abstract_v1.yaml`.
+
+schema: ruka/hand@1
+name: abstract_v1
+units: mm
+
+domain:
+  x: [-25, 175]
+  y: [-70, 80]
+  resolution: 0.5
+
+orientation:
+  tilt_deg: 15        # konečky níž než zápěstí
+  roll_deg: 0
+  yaw_deg: 0
+
+anatomy:
+  wrist:
+    center: [0, 0]
+    half: [22, 30]
+    radius: 12
+    height: 13
+    bump: 1
+
+  palm:
+    # výška plochy dlaně; vrchol je distálně (u kloubů), k zápěstí klesá
+    height: 13
+    wrist_fall: 5
+    outline:
+      - [-8, -30]
+      - [18, -32]
+      - [48, -33]
+      - [68, -30]
+      - [82, -24]
+      - [88, -12]
+      - [88, 14]
+      - [82, 24]
+      - [68, 30]
+      - [46, 33]
+      - [18, 32]
+      - [-8, 30]
+    dome:
+      amplitude: 7
+      shape: 2.4
+    grooves:
+      - {axis: x, at: -13, depth: 1.6, width: 4}   # šlacha
+      - {axis: x, at: -4,  depth: 2.2, width: 4}   # šlacha
+      - {axis: x, at: 5,   depth: 2.2, width: 4}   # šlacha
+      - {axis: x, at: 14,  depth: 1.6, width: 4}   # šlacha
+
+  knuckles:
+    - {at: [82, -24],  radius: 7,  bump: 3.5}
+    - {at: [84, -8],   radius: 7,  bump: 3.5}
+    - {at: [84, 8],    radius: 7,  bump: 3.0}
+    - {at: [82, 24],   radius: 6,  bump: 2.5}
+
+  fingers:
+    - name: index
+      root: [84, -25]
+      tip:  [152, -28]
+      radius: 8.5
+      tip_radius: 7.2
+      height: 15
+      curve: 1.2
+      nail_from: 0.78
+    - name: middle
+      root: [86, -8]
+      tip:  [160, -9]
+      radius: 8.8
+      tip_radius: 7.4
+      height: 15.5
+      curve: 1.2
+      nail_from: 0.80
+    - name: ring
+      root: [86, 8]
+      tip:  [155, 9]
+      radius: 8.4
+      tip_radius: 7.0
+      height: 15
+      curve: 1.2
+      nail_from: 0.79
+    - name: little
+      root: [82, 23]
+      tip:  [138, 25]
+      radius: 7.2
+      tip_radius: 6.0
+      height: 13.5
+      curve: 1.0
+      nail_from: 0.76
+    - name: thumb
+      root: [56, 30]
+      tip:  [112, 62]
+      radius: 11
+      tip_radius: 8.8
+      height: 16
+      curve: 1.5
+      nail_from: 0.82
+
+  # Meziprstní blány: sedlo mezi dvěma prsty, vysoko nad deskou. Bez nich
+  # padá výškové pole v meziprstí až k nule a kapka by tam "propadla".
+  # Blána jde od okraje dlaně zhruba do třetiny proximálního článku a je
+  # nejsilnější u kořene; dál mezi prsty zůstává úzká štěrbina.
+  webbing:
+    - {a: [86, -20], b: [108, -18], radius: 8.0, height: 10.5, sag: 0.5}
+    - {a: [88, -2],  b: [110, -1],  radius: 8.0, height: 10.5, sag: 0.5}
+    - {a: [88, 14],  b: [106, 16],  radius: 7.0, height: 9.5,  sag: 0.5}
+    - {a: [76, 30],  b: [92, 38],   radius: 9.0, height: 12.0, sag: 0.8}
+
+hairs: null

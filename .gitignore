@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors
+.posit/
+.vscode/
+.Rproj.user/
+
+# Outputs and build artefacts: everything the pipeline produces stays out of git
+out/
+*.npz
+*.png
+*.pdf
+*.docx
+*.pptx
+
+# Data lives outside the repo (symlink to ~/data/ruka)
+data
+
+.DS_Store

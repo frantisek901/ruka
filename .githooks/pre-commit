@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Reject commits that would put data or large binaries into git.
+set -euo pipefail
+
+MAX_BYTES=$((5 * 1024 * 1024))
+bad=0
+
+while IFS= read -r -d '' f; do
+  [ -f "$f" ] || continue
+  size=$(stat -c%s "$f" 2>/dev/null || echo 0)
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    echo "ODMÍTNUTO: $f je $((size / 1024 / 1024)) MB (limit 5 MB)" >&2
+    bad=1
+  fi
+  case "$f" in
+    *.csv|*.npz|*.heic|*.png|*.jpg|*.jpeg)
+      # data and render outputs belong outside git
+      if ! git check-ignore -q "$f"; then
+        echo "ODMÍTNUTO: $f vypadá jako data nebo výstup, nepatří do gitu" >&2
+        bad=1
+      fi
+      ;;
+  esac
+done < <(git diff --cached --name-only -z --diff-filter=ACM)
+
+# data/ has to stay a symlink outside the repository
+if [ -e data ] && [ ! -L data ]; then
+  echo "ODMÍTNUTO: data/ musí být symlink mimo repo, ne skutečný adresář" >&2
+  bad=1
+fi
+
+[ "$bad" -eq 0 ] || exit 1
