@@ -183,3 +183,64 @@ def test_region_order_covers_every_label(spec):
     for y in (-60.0, -30.0, -17.0, 0.0, 60.0):
         for x in (-10.0, 60.0, 120.0, 150.0):
             assert exit_region(x, y, finger_spans(spec)) in REGION_ORDER
+
+
+# ------------------------------------------------------- crown bifurcation
+def test_a_drop_on_the_crown_is_not_biased_by_the_grid(grid):
+    """The highest point of a finger is an unstable equilibrium.
+
+    This is the project's central phenomenon, so it gets a test: a drop placed
+    exactly on the crown must go to both sides, not always to the same one.  If
+    this ever fails, something has introduced a systematic bias -- an off-by-half
+    cell, an asymmetric kernel, a sign error.
+    """
+    from ruka.flow import simulate_batch
+    from ruka.flow.l0 import FlowParams
+
+    spec = load(HANDS / "abstract_v1.yaml")
+    gravity = grid.gravity(spec.orientation)
+    col = int(np.argmin(np.abs(grid.xs - 120.0)))
+    on_finger = [
+        (grid.ys[j], grid.Z[j, col])
+        for j in range(grid.shape[0]) if grid.mask[j, col]
+    ]
+    crown_y = max(on_finger, key=lambda p: p[1])[0]
+
+    traces = simulate_batch(
+        grid, None, np.array([[120.0, crown_y]] * 120),
+        FlowParams(beta=3.0), gravity, seed=5,
+    )
+    down = sum(1 for t in traces if t.end[1] < crown_y - 1.0)
+    up = sum(1 for t in traces if t.end[1] > crown_y + 1.0)
+    assert down >= 20 and up >= 20, f"rozdělení {down}:{up} je příliš jednostranné"
+    assert down + up >= 0.9 * len(traces), "kapky mají skončit na jedné ze stran"
+
+
+def test_hair_pattern_shifts_the_crown_bifurcation(grid):
+    """Changing the hair pattern must change which side a crown drop takes.
+
+    The crown is symmetric, so any asymmetry in the outcome comes from the hairs.
+    """
+    from ruka.flow import simulate_batch
+    from ruka.flow.l0 import FlowParams
+
+    spec = load(HANDS / "abstract_v1.yaml")
+    gravity = grid.gravity(spec.orientation)
+    col = int(np.argmin(np.abs(grid.xs - 120.0)))
+    on_finger = [
+        (grid.ys[j], grid.Z[j, col])
+        for j in range(grid.shape[0]) if grid.mask[j, col]
+    ]
+    crown_y = max(on_finger, key=lambda p: p[1])[0]
+    starts = np.array([[120.0, crown_y]] * 150)
+
+    fractions = []
+    for name in ("distal", "poisson"):
+        hairs = generate(grid, name, density=20, seed=7)
+        traces = simulate_batch(grid, hairs, starts, FlowParams(beta=3.0),
+                                gravity, seed=5)
+        fraction = np.mean([t.end[1] < crown_y - 1.0 for t in traces])
+        fractions.append(fraction)
+
+    # the two patterns must land on visibly different sides
+    assert abs(fractions[0] - fractions[1]) > 0.1, f"poměry {fractions} jsou stejné"

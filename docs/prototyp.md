@@ -61,19 +61,52 @@ ruky, a kde ho rozhoduje šum.
 
 ## První čísla
 
-Měřeno na `abstract_v1`, sklon 15°, chlupy `distal` (20/cm²), $\beta = 3$:
+Měřeno na `abstract_v1`, sklon 15°, chlupy `distal` (20/cm²), $\beta = 3$,
+200 replik na start, seed 42. „Rozptyl" je směrodatná odchylka koncových bodů
+v rovině stolu.
 
-| start | medián konce | rozptyl konců | kam dojede |
+| start | medián konce | rozptyl | kam dojede |
 |---|---|---|---|
-| (40, −5) hřbet dlaně, 200 replik | x ≈ 116, y ≈ −17 | 14 mm | meziprstí mezi ukazováčkem a prostředníčkem |
-| (50, 5) na šlaše | x ≈ 113, y ≈ +17 | — | meziprstí mezi prsteníčkem a malíčkem |
-| (120, −9) střed prostředníčku | x ≈ 130 | 5,5 mm v y | napůl koneček, napůl bok prstu |
-| (90, 50) palec | x ≈ 102, y ≈ 45 | 2 mm | okraj dlaně |
+| (40, −5) hřbet dlaně | x 116, y −17 | 12,2 mm | 159× meziprstí, 41× bok prstu |
+| (50, 5) na šlaše | x 113, y +17 | 8,7 mm | 138× meziprstí, 62× bok prstu |
+| (120, −9) střed prostředníčku | x 130, y −17 | 7,9 mm | 196× meziprstí, 4× koneček |
+| (90, 50) palec | x 102, y +45 | 2,5 mm | 200× okraj dlaně |
 
-Mapa povodí (95 startů, rozestup 10 mm) dala toto rozdělení konců: 46× bok
-prstu, 39× meziprstí, 5× koneček, 5× okraj dlaně. To je fyziologicky uvěřitelné
-— voda z hřbetu ruky odtéká hlavně meziprstními štěrbinami a po stranách prstů,
-ne po špičkách.
+Dvě věci stojí za pozornost. Za prvé, **start na prostředníčku skončí skoro
+vždy v meziprstí** — prst je úzký a kapka po jeho boku sjede dolů, místo aby
+dojela na koneček. Za druhé, **palec je nejdeterminističtější**: rozptyl 2,5 mm
+oproti 12 mm na dlani. To odpovídá geometrii — palec je široký a má jednoznačný
+spád k okraji dlaně, zatímco hřbet dlaně je plochý a o směru rozhoduje šum.
+
+Mapa povodí (95 startů, rozestup 10 mm) dala toto rozdělení konců: 47× bok
+prstu, 36× meziprstí, 6× koneček, 6× okraj dlaně. Voda z hřbetu ruky tedy
+odtéká hlavně meziprstními štěrbinami a po stranách prstů, ne po špičkách.
+
+### Rozcestí na hřebeni prstu
+
+Kapka postavená přesně na temeno prstu (120, −8,5 — nejvyšší bod prostředníčku
+v x = 120) se **rozdělí téměř na polovinu**: 91× sjede na jednu stranu, 109× na
+druhou (bez chlupů) a směrodatná odchylka konce ve směru y je 8,3 mm. Přitom
+rozdíl mezi oběma cestami je dán jen šumem v prvních krocích — hřeben je
+**nestabilní rovnováha**.
+
+Tohle je přesně Malcolmův bod a je to první netriviální výsledek projektu:
+
+| chlupy | dolů (y−) | nahoru (y+) | sd konců |
+|---|---|---|---|
+| žádné | 91 | 109 | 8,3 mm |
+| `distal` (20/cm²) | 132 | 68 | 7,8 mm |
+| `poisson` (20/cm²) | 46 | 154 | 7,1 mm |
+
+**Chlupy rozcestí nevymažou, ale vychýlí ho.** Stejná geometrie, stejný start,
+stejný počet chlupů — a přesto se poměr stran otočí z 91:109 na 132:68, resp.
+46:154. Pattern chlupů tedy není dekorace: rozhoduje, kterou stranu si kapka
+vybere, i když je start symetrický.
+
+Pozor na interpretaci: `distal` a `poisson` se liší i *mezi sebou*, ne jen proti
+„bez chlupů". To znamená, že v L0 má směr chlupů vliv srovnatelný s náhodou
+v jejich rozmístění — což je zajímavé, ale je to tvrzení o **modelu**, ne o ruce.
+Ověřit to musí L1.
 
 **Tato čísla nejsou fyzikální výsledek.** Jsou to čísla L0 s parametry, které
 jsem zvolil, aby tok vypadal jako voda. Mají cenu jen potud, že ukazují, že
@@ -90,8 +123,12 @@ bude se k nim dát přiřadit chyba.
 2. **Cena za chlupy.** `--barrier 1.5` znamená „přejetí chlupu napříč stojí
    1,5 mm spádu". To je odhad řádu, ne měření. Plyne z odhadu v
    [fyzika.md](fyzika.md) §4.2, ale je potřeba ho porovnat s L1.
-3. **Rozlišení.** 0,5 mm je pro meziprstní štěrbinu širokou 2–3 mm hrubé.
-   Zvětšení rozlišení na 0,25 mm je levné a mělo by se udělat před kalibrací.
+3. **Rozlišení.** *(ověřeno)* Meziprstní štěrbiny jsou 2–3 mm široké, takže
+   0,5 mm mřížka jim dává 4–6 buněk — to je dostatečné. Kontrola při 0,25 mm
+   dala stejnou geometrii (šířky štěrbin se liší o 0,25 mm, tedy jeden pixel)
+   a posunula rozdělení konců jen o několik kapek, což je rastrový šum, ne
+   systematická chyba. Cena: build 8×, simulace 3,7× delší (44 vs 12 ms/kapku).
+   Default zůstává 0,5 mm; 0,25 mm pro finální běhy.
 4. **Konec vs. uvíznutí.** Zatím všechny kapky končí na okraji, protože pinning
    je vypnutý (`--stick 0`). S pinningem se objeví i „uvízla" a mapa povodí
    dostane druhý rozměr.
