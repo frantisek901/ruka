@@ -29,6 +29,29 @@ spád, malé = rozlévá se.
 **Co umí:** tisíce běhů, mapy povodí, rozptyl. **Co neumí:** říct, jestli se
 kapka vůbec pohne. $\beta$ to jen předstírá prahem `stick_threshold`.
 
+### Délka cesty v L0 nekonverguje s mřížkou
+
+Změřeno na realistické rukce, stejné starty, stejné $\beta$, jen jiné rozlišení:
+
+| rozlišení | medián délky | medián kroků | délka/krok |
+|---|---|---|---|
+| 0,50 mm | 158 mm | 273 | 0,577 mm |
+| 0,25 mm | 276 mm | 966 | 0,289 mm |
+
+Délka kroku škáluje správně s mřížkou (0,577 ≈ 0,289 × 2), ale **počet kroků
+roste rychleji než dvojnásobně** (273 → 966). Náhodná procházka na jemnější
+mřížce prostě udělá víc odboček, takže celková dráha je delší.
+
+**Důsledek:** čísla typu „medián délky cesty" z L0 nemají fyzikální význam a
+nesmí se mezi rozlišeními srovnávat. Srovnávat jde jen **rozdělení konců**, a to
+je naštěstí robustní: při 0,5 a 0,25 mm vyšlo 367 vs 370 kapek, které utečou
+bokem prstu. Rozlišení tedy mění trajektorii, ale ne osud — a to je přesně
+rozdíl, který je v projektu zajímavý.
+
+Tohle je vlastnost metody, ne chyba, kterou lze opravit. Opravit by to šlo
+jinak: krok by musel být fyzikální vzdálenost (daná velikostí kapky), ne pixel.
+To je změna, která patří do L1, kde je krok odvozený z rychlosti, ne z mřížky.
+
 ---
 
 ## L1: silová bilance
