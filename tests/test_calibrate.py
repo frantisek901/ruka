@@ -261,3 +261,30 @@ def test_comparison_accepts_a_simulated_track_object():
     simulated = _track_from_points([[0, 1], [10, 1]])
     result = compare_track(measured, simulated)
     assert result.frechet_mm == pytest.approx(1.0)
+
+
+# ------------------------------------------------------------- input errors
+def test_reading_an_empty_csv_names_the_file(tmp_path):
+    path = tmp_path / "empty.csv"
+    path.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="prázdný"):
+        Track.from_csv(path)
+
+
+def test_reading_a_csv_missing_a_column_says_which(tmp_path):
+    path = tmp_path / "short.csv"
+    path.write_text("t_s,x_mm\n0,1\n1,2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="confidence"):
+        Track.from_csv(path)
+
+
+def test_reading_a_missing_file_says_so(tmp_path):
+    with pytest.raises(ValueError, match="nejde přečíst"):
+        Track.from_csv(tmp_path / "nic.csv")
+
+
+def test_reading_a_header_only_csv_says_it_has_no_data(tmp_path):
+    path = tmp_path / "header.csv"
+    path.write_text("t_s,x_mm,y_mm,confidence\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="žádná data"):
+        Track.from_csv(path)

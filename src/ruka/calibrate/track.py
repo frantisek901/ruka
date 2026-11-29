@@ -89,14 +89,52 @@ class Track:
 
     @classmethod
     def from_csv(cls, path: str | Path) -> "Track":
-        data = np.genfromtxt(path, delimiter=",", names=True)
-        return cls(
-            t_s=np.atleast_1d(data["t_s"]),
-            x_mm=np.atleast_1d(data["x_mm"]),
-            y_mm=np.atleast_1d(data["y_mm"]),
-            confidence=np.atleast_1d(data["confidence"]),
-            source=str(path),
-        )
+        """Read a track written by :meth:`to_csv`.
+
+        Every failure mode a person will actually hit is turned into a message
+        naming the file and what is wrong with it -- an empty file, a missing
+        column, a header typo.  A traceback from ``genfromtxt`` says "list index
+        out of range" and helps nobody.
+        """
+        path = Path(path)
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ValueError(f"trajektorii {path} nejde přečíst: {exc}") from exc
+
+        if not raw.strip():
+            raise ValueError(
+                f"soubor {path} je prázdný; čekám hlavičku t_s,x_mm,y_mm,confidence"
+            )
+
+        try:
+            data = np.genfromtxt(path, delimiter=",", names=True)
+        except Exception as exc:  # noqa: BLE001 - genfromtxt raises several kinds
+            raise ValueError(f"soubor {path} nejde načíst jako CSV: {exc}") from exc
+
+        required = {"t_s", "x_mm", "y_mm", "confidence"}
+        if data.size == 0 or data.dtype.names is None:
+            raise ValueError(
+                f"soubor {path} nemá žádná data; čekám hlavičku "
+                "t_s,x_mm,y_mm,confidence a aspoň jeden řádek"
+            )
+        missing = required - set(data.dtype.names)
+        if missing:
+            raise ValueError(
+                f"soubor {path} nemá sloupce {sorted(missing)}; "
+                f"má {sorted(data.dtype.names)}"
+            )
+
+        try:
+            return cls(
+                t_s=np.atleast_1d(data["t_s"]),
+                x_mm=np.atleast_1d(data["x_mm"]),
+                y_mm=np.atleast_1d(data["y_mm"]),
+                confidence=np.atleast_1d(data["confidence"]),
+                source=str(path),
+            )
+        except ValueError as exc:
+            raise ValueError(f"soubor {path}: {exc}") from exc
 
 
 def _to_grey(frame: np.ndarray) -> np.ndarray:

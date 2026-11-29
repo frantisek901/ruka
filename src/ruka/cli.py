@@ -357,7 +357,11 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
     from ruka.viz import tables
 
     if args.track_csv:
-        track = Track.from_csv(args.track_csv)
+        try:
+            track = Track.from_csv(args.track_csv)
+        except ValueError as exc:
+            print(f"chyba: {exc}", file=sys.stderr)
+            return 2
     elif args.frames:
         frames = [__import__("matplotlib.image", fromlist=["imread"]).imread(f)
                   for f in args.frames]
