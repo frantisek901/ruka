@@ -69,8 +69,11 @@ def retention_pressure_kpa(
     ``kPa`` is ``mN/mm^2``, and :math:`F / (\\pi a^2)` is exactly that.
     """
     a = patch_radius_mm(radius_mm, contact_angle_deg)
-    if a <= 0:
-        raise ValueError("kontaktní plocha má nulový poloměr; zkontroluj úhel")
+    if a <= 1e-9:
+        raise ValueError(
+            "kontaktní plocha má nulový poloměr; úhel 180 stupňů znamená, že se "
+            "kapka povrchu vůbec nedotýká, což není kapka na ruce"
+        )
     return float(GAMMA * hysteresis / a)
 
 

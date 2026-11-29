@@ -28,6 +28,14 @@ ruky. Komunikace česky, kód a komentáře anglicky, dokumentace pro tým angli
   je jediná obrana.
 - `smooth_max` pro sjednocení těles **vytahuje výšku i mimo tělo**; vyhlazovat
   se musí maskovaně (normalizovaná konvoluce).
+- **Poloha kapky se musí vést spojitě**, ne po pixelech. Posun 0,04 mm se
+  zaokrouhlí na nulu a kapka je hlášena jako přilepená, i když silová bilance
+  říká, že se hýbe. Stalo se to v L1 i v L2.
+- **Dvě úrovně modelu musí mít retenci odvozenou jednou** (`flow/capillary.py`).
+  Dvě nezávislá odvození se rozejdou faktorem řádu 4 a srovnání pak neměří
+  fyziku, ale algebru.
+- **Kapilární gradient na 0,5 mm mřížce je 49× strmější než hydrostatický.**
+  Explicitní schéma s ním kapku roztrhne; používá se jen pro tvar, ne pro tok.
 
 ## Konvence
 
@@ -48,6 +56,7 @@ ruky. Komunikace česky, kód a komentáře anglicky, dokumentace pro tým angli
 .venv/bin/ruka run hands/abstract_v1.yaml --mode basins --spacing 10 --seed 42
 .venv/bin/ruka experiments
 .venv/bin/ruka show out/results/basins
+.venv/bin/ruka compare hands/realistic_v1.yaml --models L0 L1 L2 -n 4
 ```
 
 ## Co je hotové
@@ -56,11 +65,20 @@ ruky. Komunikace česky, kód a komentáře anglicky, dokumentace pro tým angli
   tři rendery, export s manifestem.
 - M1: pole chlupů — šest patternů, směrová vodivost, předpočítaný `HairTensor`.
 - M2: L0 tok, experiment runner, ukládání s metadaty, mapy povodí a překryv cest.
-- 85 testů, `docs/prototyp.md` s prvními čísly.
+- M3: L1 (silová bilance) a L2 (tlakový potenciál) jako samostatné moduly,
+  `ruka compare`, sdílená retence v `flow/capillary.py`.
+- Realistická ruka `hands/realistic_v1.yaml`: ohnuté prsty, klouby, bulky.
+- Grafy kreslí R/ggplot2; Python jen zapisuje CSV do `out/fig/*/data/`.
+- 150 testů, `docs/prototyp.md` a `docs/modely.md` s naměřenými čísly.
+
+## Grafy
+
+**Nikdy nekreslit v Pythonu**, když jde o výstup pro člověka. Python zapíše tidy
+CSV, `R/plots.R` vykreslí ggplot2. Matplotlib renderery ve `viz/` zůstávají jen
+jako záložní cesta pro testy a pro případ, že R není po ruce.
 
 ## Co následuje
 
-- M3: L1 kapka s pinningem a ohybem chlupů
 - M4: webový editor
 - M5: extrakce chlupů z fotky
 - M6: kalibrační trať

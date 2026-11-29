@@ -48,13 +48,12 @@ Výstupy:
 
 | soubor | co to je |
 |---|---|
-| `out/<hand>/heatmap.png` | půdorys ruky, barva = výška nad deskou, stínování reliéfu, vrstevnice po 2 mm |
-| `out/<hand>/section.png` | řez kolmo na osu ruky s vyznačeným hřebenem a údolím |
-| `out/<hand>/surface3d.png` | 3D drátěný model pro kontrolu, že ruka je těleso, ne skvrna |
+| `out/<hand>/heatmap.png` | půdorys ruky, barva = výška nad deskou, vrstevnice po 2 mm |
+| `out/<hand>/section.png` | řez kolmo na osu ruky: hřebeny prstů a sedla mezi nimi |
 | `out/<hand>/hand.npz` | výškové pole k načtení v simulátoru |
 | `out/<hand>/manifest.json` | hash specu i dat, statistiky, orientace — dohledatelnost |
 | `out/results/<exp>/paths.png` | překryv cest z jednoho startu |
-| `out/results/<exp>/basins.png` | mapa povodí: barva = kam kapka dojede |
+| `out/results/<exp>/basins.png` | mapa povodí: modalita, rozptyl a rozhodnost |
 | `out/results/<exp>/drops.csv` | tabulka, jeden řádek na kapku |
 | `out/results/<exp>/meta.json` | parametry, seed, hashe — reprodukovatelnost |
 
@@ -71,7 +70,7 @@ src/ruka/
     export.py   npz + manifest s hashem
   viz/          heatmapa, řez, 3D, paths, basins
   hair/         pole chlupů: patterns.py, field.py (HairField, HairTensor)
-  flow/         L0 tok: l0.py (simulate_one, simulate_batch)
+  flow/         capillary.py (sdílená retence), l0.py, l1.py, l2.py
   experiment/   dávkové běhy: design.py, run.py, store.py
 docs/           fyzika, rozhodnutí, plán
 tests/          unit testy geometrie, specu a exportu
@@ -79,7 +78,8 @@ tests/          unit testy geometrie, specu a exportu
 
 ## Jak upravit ruku
 
-Změň čísla v `hands/abstract_v1.yaml` a spusť `ruka render`. Všechny rozměry jsou
+Změň čísla v `hands/abstract_v1.yaml` (nebo `hands/realistic_v1.yaml`) a spusť
+`ruka render`. Všechny rozměry jsou
 v milimetrech, úhly ve stupních. Když v souboru chybí povinný klíč nebo je
 hodnota nesmyslná, `ruka` vypíše, který klíč to je — ne traceback.
 
@@ -98,9 +98,36 @@ Klíčové prvky specu:
 ## Dokumentace
 
 - [docs/fyzika.md](docs/fyzika.md) — co modelujeme a proč, s odhady řádů
+- [docs/modely.md](docs/modely.md) — tři úrovně modelu, jejich náklad a shoda
 - [docs/rozhodnuti.md](docs/rozhodnuti.md) — devět voleb a jejich odůvodnění
 - [docs/prototyp.md](docs/prototyp.md) — co prototyp umí, první čísla, co ověřit
 - [docs/plan.md](docs/plan.md) — plán projektu a milníky M0–M7
+
+## Grafy kreslí R
+
+Python nikdy nekreslí: zapíše tidy CSV do `out/fig/<name>/data/` a zavolá
+`R/plots.R`, který je vykreslí ggplot2. Výhoda je, že čísla pod každým obrázkem
+jdou otevřít v tabulkovém procesoru, a že graf jde předělat bez spuštění
+simulace.
+
+Potřebuješ `Rscript` v PATH a balíčky `ggplot2`, `patchwork`, `scales`,
+`jsonlite`. Když R chybí, `ruka render` to řekne a skončí s chybou 3; datové
+tabulky zůstanou zapsané.
+
+## Tři úrovně modelu
+
+- **L0** (`flow/l0.py`) — kapka jako bod, náhodná procházka se směrovou cenou
+  chlupů. Rychlé, tisíce běhů. Parametr `beta` je volný.
+- **L1** (`flow/l1.py`) — kapka jako tuhé těleso s kontaktní plochou a silovou
+  bilancí. Fyzikální konstanty, žádné `beta`.
+- **L2** (`flow/l2.py`) — kapka jako pole tloušťky s tlakovým potenciálem.
+  Nejdražší, slouží jako reference na hladkém svahu. Chlupy neumí.
+
+```bash
+ruka compare hands/realistic_v1.yaml --models L0 L1 L2 -n 4
+```
+
+Podrobnosti a naměřená čísla: [docs/modely.md](docs/modely.md).
 
 ## Omezení, která je dobré mít na paměti
 
