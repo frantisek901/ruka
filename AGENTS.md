@@ -81,10 +81,16 @@ ruky. Komunikace česky, kód a komentáře anglicky, dokumentace pro tým angli
 - M6: kalibrační trať (`ruka calibrate`, Fréchetova vzdálenost).
 - M7: `report/ruka.qmd` -- Quarto report pro Fráňu.
 
+## Kde začít po delší pauze
+
+`docs/stav-na-konci-dne_2026-11-29.md` má stav projektu, příkazy pro ověření,
+seznam pastí a co dělat dál. Přečti ho první, pak tenhle soubor.
+
 ## Mapa dokumentace
 
 | soubor | co v něm je | pro koho |
 |---|---|---|
+| `docs/stav-na-konci-dne_2026-11-29.md` | stav k 29. 11., jak začít, co dál | kdokoli po pauze |
 | `docs/fyzika.md` | co modelujeme a proč, odvození, meze | František, Fráňa |
 | `docs/modely.md` | tři úrovně, naměřená čísla, srovnání | František |
 | `docs/rozhodnuti.md` | devět voleb a jejich odůvodnění | František |
