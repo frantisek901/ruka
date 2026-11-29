@@ -132,11 +132,26 @@ def _cmd_run(args: argparse.Namespace) -> int:
     )
     gravity = grid.gravity(spec.orientation)
 
-    params = FlowParams(
-        beta=args.beta,
-        stick_threshold=args.stick,
-        hair_barrier=args.barrier,
-    )
+    if args.model == "L0":
+        params = FlowParams(
+            beta=args.beta,
+            stick_threshold=args.stick,
+            hair_barrier=args.barrier,
+        )
+    elif args.model == "L1":
+        from ruka.flow.l1 import DropSpec, L1Params
+
+        params = L1Params(
+            drop=DropSpec(radius_mm=args.drop_radius),
+            hair_force=args.barrier * 0.008,
+        )
+    else:
+        from ruka.flow.l2 import L2Params
+
+        params = L2Params()
+        if hairs is not None:
+            print("  poznámka: L2 neumí chlupy, chlupy se ignorují", file=sys.stderr)
+            hairs = None
 
     if args.mode == "replicate":
         starts = replicate_starts(args.start, args.n, jitter=args.jitter,
@@ -157,8 +172,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         name = args.name or ("basins" if reps == 1 else f"basins_r{reps}")
 
     n_drops = sum(len(g_) for g_ in groups)
+    extra = f"beta={params.beta}" if args.model == "L0" else f"R={args.drop_radius:g} mm"
     print(f"ruka run: {name}  {len(starts)} startů x {len(groups)} replik "
-          f"= {n_drops} kapek  res {grid.resolution} mm  beta={params.beta}  "
+          f"= {n_drops} kapek  {args.model}  res {grid.resolution} mm  {extra}  "
           f"chlupy={args.hairs or 'žádné'}")
 
     experiments = []
@@ -168,6 +184,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
             f"{name}_rep{k}" if len(groups) > 1 else name,
             grid, hairs, group, params, gravity,
             seed=None if args.seed is None else args.seed + k,
+            model=args.model,
+            drop_radius_mm=args.drop_radius,
         )
         experiments.append(exp)
         all_traces.extend(exp.traces)
@@ -202,7 +220,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         tables.write_paths_csv(traces, data / "paths.csv")
         tables.write_meta(
             data, title=f"{name}: {len(traces)} kapek z jednoho místa",
-            n_drops=len(traces), beta=params.beta, resolution=grid.resolution,
+            n_drops=len(traces), resolution=grid.resolution,
+            model=args.model, drop_radius=args.drop_radius,
         )
         try:
             print(f"  -> {rplot.render('paths', data, out / 'paths.png')}")
@@ -230,7 +249,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
             data,
             title=f"{name}: {len(starts)} startů, {len(groups)} replik",
             n_starts=len(starts), n_reps=len(groups),
-            resolution=grid.resolution, beta=params.beta,
+            resolution=grid.resolution, model=args.model,
+            drop_radius=args.drop_radius,
         )
         try:
             print(f"  -> {rplot.render('basins', data, out / 'basins.png')}")
@@ -386,6 +406,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="práh pinningu v mm spádu")
     r.add_argument("--barrier", type=float, default=1.5,
                    help="cena za přejetí chlupu napříč, v mm")
+    r.add_argument("--model", choices=["L0", "L1", "L2"], default="L0",
+                   help="která úroveň modelu počítá tok")
+    r.add_argument("--drop-radius", type=float, default=4.0,
+                   help="poloměr kapky v mm (L1, L2)")
     r.add_argument("--replicates", type=int, default=1,
                    help="kolik kapek na každý start v režimu basins")
     r.add_argument("--resolution", type=float, default=None,

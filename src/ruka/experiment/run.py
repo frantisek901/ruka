@@ -31,9 +31,14 @@ class Experiment:
     traces: list[DropTrace] = field(default_factory=list)
 
     # ---------------------------------------------------------------- running
+    #: Which simulator to use.  Subclasses set it; L0Experiment leaves it as
+    #: the random walk.  Keeping it a module attribute rather than a flag means
+    #: a new level is one small subclass, not a branch in every method.
+    simulator = staticmethod(simulate_batch)
+
     def run(self) -> "Experiment":
         gravity = self.gravity
-        self.traces = simulate_batch(
+        self.traces = self.simulator(
             self.grid, self.hairs, self.starts, self.params, gravity, self.seed
         )
         return self
@@ -86,13 +91,64 @@ class Experiment:
 
 @dataclass
 class L0Experiment(Experiment):
-    """Concrete experiment for the L0 model."""
+    """Experiment run with the random-walk model."""
 
     gravity_vector: tuple[float, float, float] = (0.0, 0.0, -1.0)
 
     @property
     def gravity(self) -> tuple[float, float, float]:
         return self.gravity_vector
+
+
+@dataclass
+class L1Experiment(Experiment):
+    """Experiment run with the force-balance model.
+
+    ``params`` must be an :class:`~ruka.flow.l1.L1Params`, and ``drop_radius`` is
+    carried separately because L2-style simulators need it as a keyword.
+    """
+
+    gravity_vector: tuple[float, float, float] = (0.0, 0.0, -1.0)
+    drop_radius_mm: float = 4.0
+
+    @property
+    def gravity(self) -> tuple[float, float, float]:
+        return self.gravity_vector
+
+    def run(self) -> "L1Experiment":
+        from ruka.flow.l1 import simulate_batch_l1
+
+        self.traces = simulate_batch_l1(
+            self.grid, self.hairs, self.starts, self.params, self.gravity, self.seed
+        )
+        return self
+
+
+@dataclass
+class L2Experiment(Experiment):
+    """Experiment run with the deformable-patch model.
+
+    ``hairs`` must be ``None``: L2 cannot represent a hair, and passing one
+    raises rather than silently ignoring it.
+    """
+
+    gravity_vector: tuple[float, float, float] = (0.0, 0.0, -1.0)
+    drop_radius_mm: float = 4.0
+
+    @property
+    def gravity(self) -> tuple[float, float, float]:
+        return self.gravity_vector
+
+    def run(self) -> "L2Experiment":
+        from ruka.flow.l2 import simulate_batch_l2
+
+        if self.hairs is not None and len(getattr(self.hairs, "x", [])):
+            raise ValueError("L2 neumí chlupy; spusť ji s hairs=None")
+        self.traces = simulate_batch_l2(
+            self.grid, None, self.starts, self.params, self.gravity, self.seed,
+            drop_radius_mm=self.drop_radius_mm,
+        )
+        return self
 
 
 def run_experiment(
@@ -104,9 +160,18 @@ def run_experiment(
     gravity: tuple[float, float, float] = (0.0, 0.0, -1.0),
     seed: int | None = None,
     notes: str = "",
-) -> L0Experiment:
-    """Build, run and return an experiment in one call."""
-    exp = L0Experiment(
+    model: str = "L0",
+    drop_radius_mm: float = 4.0,
+) -> Experiment:
+    """Build, run and return an experiment in one call.
+
+    ``model`` picks the level: ``L0`` (default), ``L1`` or ``L2``.  The returned
+    object is the matching subclass, but every one of them has the same
+    ``table``/``summary``/``traces`` interface, so callers do not have to care.
+    """
+    cls = {"L0": L0Experiment, "L1": L1Experiment, "L2": L2Experiment}[model]
+    extra = {} if model == "L0" else {"drop_radius_mm": drop_radius_mm}
+    exp = cls(
         name=name,
         grid=grid,
         hairs=hairs,
@@ -115,5 +180,6 @@ def run_experiment(
         seed=seed,
         notes=notes,
         gravity_vector=gravity,
+        **extra,
     )
     return exp.run()

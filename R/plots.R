@@ -116,7 +116,11 @@ plot_paths <- function() {
     labs(
       x = "x (mm)", y = "y (mm)",
       title = meta$title %||% "cesty kapek",
-      subtitle = sprintf("%d kapek, beta = %g", meta$n_drops, meta$beta)
+      subtitle = paste0(meta$n_drops %||% "?", " kapek",
+                        if (!is.null(meta$model))
+                          sprintf(", model %s, R = %g mm",
+                                  meta$model, meta$drop_radius %||% NA)
+                        else "")
     ) +
     theme_ruka()
 }

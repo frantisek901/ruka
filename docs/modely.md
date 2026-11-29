@@ -179,12 +179,34 @@ kapilarita, její gradient byl **49× strmější** než hydrostatický (na 0,5 
 mřížce je to numerický důsledek, ne fyzika) a kapka se roztrhla. Relaxace proto
 běží jen na hydrostatice a kapilarita určuje tvar při inicializaci.
 
-## Co je potřeba doladit## Co je potřeba doladit
+## Mapa povodí: L0 versus L1
+
+Stejná ruka, stejných 57 startů (rozestup 15 mm), stejný seed. Kapka R = 6 mm
+(L1 potřebuje velkou kapku, aby se hýbala).
+
+| | L0 | L1 |
+|---|---|---|
+| uteče z ruky | 57 | 33 |
+| uvízne (pinning) | 0 | 14 |
+| nedojde nikam (max kroků) | 0 | 10 |
+| medián délky | 29 mm | 6 mm |
+| rozptyl konců | 47 mm | 53 mm |
+
+**L0 nemá jak uvíznout.** Kapka vždycky někam dojde, protože náhodná procházka
+po mřížce nikdy nemá důvod zůstat stát. L1 uvízne ve 14 případech z 57 — a to
+ne na vrcholcích, ale v žlábcích a sedlech, kde je spád menší než retence.
+
+To je fyzikální obsah, který L1 přináší a L0 neumí. Zároveň to znamená, že
+**mapa povodí z L0 je optimistická**: ukazuje, kam by kapka dojela, kdyby ji nic
+nezastavilo. Skutečná ruka má místa, kde se voda zastaví, a ta v L0 neexistují.
+
+Rozptyl konců je u obou podobný (47 vs 53 mm), protože ho určuje hlavně
+geometrie — kam odtékají meziprstní štěrbiny.
+
+## Co je potřeba doladit
 
 1. **Kalibrace $\beta$ v L0** na skutečnou hysterezi, aby L0 a L1 měly stejnou
    fyzikální stupnici. Zatím je $\beta$ bezrozměrné číslo.
-2. **L1 a L2 na stejném svahu bez chlupů**: teprve to je test L1. Zatím
-   porovnáváme na ruce, kde L2 chlupy neumí, takže rozdíl nejde připsat.
-3. **L2 je pomalé** na dávky (2,8 s/kapku). Na srovnání s desítkami startů to
+2. **L2 je pomalé** na dávky (2,8 s/kapku). Na srovnání s desítkami startů to
    nestačí; chce to buď zúžit doménu na okolí kapky, nebo omezit na hladký svah
    bez ruky, kde je to fyzikálně nejcennější test.

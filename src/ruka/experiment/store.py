@@ -23,6 +23,24 @@ from ruka.flow.l0 import DropTrace, ExitReason
 from ruka.hair.field import HairField
 
 
+def _jsonable_params(params) -> dict:
+    """Flatten a params dataclass into JSON, one level deep.
+
+    Nested dataclasses (L1 keeps its drop in ``DropSpec``) are flattened so the
+    manifest stays readable and no field is silently dropped.
+    """
+    out: dict = {}
+    for key, value in vars(params).items():
+        if hasattr(value, "__dict__"):
+            for inner_key, inner in vars(value).items():
+                out[f"{key}.{inner_key}"] = inner
+        elif isinstance(value, (bool, int, float, str)) or value is None:
+            out[key] = value
+        else:
+            out[key] = repr(value)
+    return out
+
+
 def _hash_array(a: np.ndarray) -> str:
     return hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()
 
@@ -68,14 +86,11 @@ def save_experiment(experiment: Experiment, out_root: str | Path) -> Path:
         "notes": experiment.notes,
         "seed": experiment.seed,
         "n_drops": len(experiment.traces),
-        "params": {
-            "beta": experiment.params.beta,
-            "stick_threshold": experiment.params.stick_threshold,
-            "hair_barrier": experiment.params.hair_barrier,
-            "hair_radius": experiment.params.hair_radius,
-            "gravity_weight": experiment.params.gravity_weight,
-            "max_steps": experiment.params.max_steps,
-        },
+        # Parameters are whatever the model has.  Hard-coding L0's field names
+        # here made every L1 run crash on save, which is what happens when the
+        # storage layer knows more about a model than it should.
+        "model": type(experiment.params).__name__,
+        "params": _jsonable_params(experiment.params),
         "gravity": list(experiment.gravity),
         "hand": {
             "z_sha256": _hash_array(experiment.grid.Z),
