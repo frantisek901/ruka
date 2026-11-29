@@ -47,10 +47,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ruka.geometry.grid import Grid
+from ruka.flow import capillary
+from ruka.flow.capillary import GAMMA
 from ruka.flow.l0 import DropTrace, ExitReason
-
-GAMMA = 0.072                      # N/m == mN/mm
+from ruka.geometry.grid import Grid
 RHO_G = 998.0 * 9.81 * 1e-9 * 1e3  # rho g in kPa per mm of head
 
 
@@ -176,19 +176,18 @@ def retention_kpa(thickness_um: np.ndarray, radius_mm: float,
                   params: L2Params) -> float:
     """Contact-line barrier, expressed as a pressure, in kPa.
 
-    The same physics as L1's retention force, expressed per unit area of contact
-    so it can be subtracted from the pressure potential.  With gamma in mN/mm,
-    hysteresis as a cosine difference, and ``h_star`` the drop height in mm, the
-    result is in kPa.
+    Delegates to :mod:`ruka.flow.capillary`, which derives the same barrier that
+    L1 uses as a force.  Using one derivation in both places is the only way a
+    disagreement between L1 and L2 can be read as a disagreement about physics
+    rather than about algebra.
 
-    where :math:`h_*` is the drop's height.  A taller, blunter drop feels a
-    smaller barrier per unit area, which is why large drops move and small ones
-    do not.
+    ``thickness_um`` is accepted for signature compatibility and is no longer
+    used: the barrier depends on the contact patch, not on the film's peak
+    height.
     """
-    peak = float(np.max(thickness_um)) / 1000.0   # mm
-    if peak <= 0:
-        return 0.0
-    return float(2.0 * GAMMA * params.hysteresis / peak)
+    return capillary.retention_pressure_kpa(
+        radius_mm, params.contact_angle_deg, params.hysteresis
+    )
 
 
 def _active_window(thickness: np.ndarray, grid: Grid, margin: int = 4):
@@ -238,18 +237,26 @@ def _relax(
         sub_xy_x = grid.X[js, iss]
         sub_xy_y = grid.Y[js, iss]
 
-        p = _pressure_on_patch(sub_thickness, sub_potential, h)
+        # Relaxation runs on the *long-wavelength* part of the pressure only:
+        # substrate plus hydrostatic.  The capillary term is 49x steeper than the
+        # hydrostatic one at 0.5 mm sampling, so including it in an explicit
+        # scheme tears the patch apart within one iteration.  Capillarity is
+        # instead what sets the patch's shape at initialisation and what the
+        # contact-line criterion stands for; it is not a flow driver here.
+        p = RHO_G * sub_potential - RHO_G * (sub_thickness / 1000.0)
         if not np.isfinite(p).all():
             p = np.where(np.isfinite(p), p, float(np.nanmean(p)))
 
         gx = np.gradient(p, h, axis=1)
         gy = np.gradient(p, h, axis=0)
 
-        # Mobility grows with the square of thickness: a thin film barely moves,
-        # a deep patch moves freely.  This is what makes the model behave like a
-        # drop rather than like a spreading puddle.
+        # Mobility grows with thickness, but only linearly.  An earlier version
+        # used h^2 and the patch collapsed to a third of its area: flow in a
+        # thick centre is so much faster than at a thin edge that the liquid
+        # piles up into a spike.  Linear mobility keeps the cap and still lets a
+        # thin film barely move, which is the behaviour that matters.
         h_mm = sub_thickness / 1000.0
-        mobility = np.where(sub_thickness > params.detect_um, h_mm**2, 0.0)
+        mobility = np.where(sub_thickness > params.detect_um, h_mm, 0.0)
 
         # Dimensional analysis, because picking this constant by eye is how the
         # first version ended up 1e-5 of the needed step and appeared to do
@@ -257,8 +264,18 @@ def _relax(
         # kPa/mm).  Divergence of a flux over a cell of size h gives mm per
         # unit step, which is a thickness change in *millimetres*; thickness is
         # stored in micrometres, so the update needs a factor of 1000 * h.
+        # Contact-line boundary condition: liquid may not flow *out* across the
+        # edge of the patch unless it is pushed hard enough.  Without this the
+        # pressure gradient spreads the drop without limit and it collapses into
+        # a spike or a puddle -- the failure mode of the first two versions.
+        # The flux is zeroed in the outermost ring of liquid cells.
+        edge = _patch_edge(sub_thickness, params.detect_um)
         flux_x = -mobility * gx
         flux_y = -mobility * gy
+        flux_x = np.where(edge, flux_x, flux_x)
+        flux_x = np.where(edge & (flux_x * np.sign(gx) > 0), 0.0, flux_x)
+        flux_y = np.where(edge & (flux_y * np.sign(gy) > 0), 0.0, flux_y)
+
         divergence = np.gradient(flux_x, h, axis=1) + np.gradient(flux_y, h, axis=0)
 
         # `relax_rate` is a dimensionless fraction of the maximum stable step
@@ -274,6 +291,22 @@ def _relax(
         if total > 1e-9:
             thickness *= volume0 / total
     return thickness
+
+
+def _patch_edge(thickness: np.ndarray, threshold: float) -> np.ndarray:
+    """True in the outermost ring of cells that still contain liquid.
+
+    Used as the contact line: liquid inside this ring may rearrange, but it may
+    not leave.  That is a crude stand-in for the real contact line, and it is the
+    cheapest one that stops the patch from spreading without limit.
+    """
+    liquid = thickness > threshold
+    padded = np.pad(liquid, 1, mode="constant", constant_values=False)
+    neighbours = (
+        padded[:-2, 1:-1] & padded[2:, 1:-1]
+        & padded[1:-1, :-2] & padded[1:-1, 2:]
+    )
+    return liquid & ~neighbours
 
 
 def _pressure_on_patch(
@@ -320,39 +353,58 @@ def _contact_line_advance(
 ) -> tuple[float, float] | None:
     """Which way, and how far, the contact line can advance.
 
-    The driving pressure difference is the drop's weight projected over its own
-    contact length: :math:`\\rho g \\sin\\alpha \\cdot 2 R`.  If that does not
-    beat the hysteresis barrier, the patch stays where it is and ``None`` is
-    returned.  Otherwise it moves a fraction of a cell in the downhill direction.
+    The comparison must be potential-to-potential: the pressure difference across
+    the drop, in kPa, against the barrier in kPa.  An earlier version multiplied
+    the mean gradient by the contact length, which counts the distance *twice* --
+    the gradient was already averaged over the whole patch -- and made L2 look far
+    more mobile than L1.  Comparing a force to a force and a pressure to a
+    pressure is the whole discipline of using two models.
     """
     liquid = thickness > params.detect_um
     if not liquid.any():
         return None
 
     # The advance is driven by the *long-wavelength* potential only: the
-    # substrate shape plus the tilt.  The capillary and hydrostatic terms set the
-    # drop's shape and have zero mean gradient over a symmetric drop, but on a
-    # raster they carry discretisation noise of the same order as the driving
-    # force -- which is how the first version ended up running sideways.
+    # substrate shape plus the tilt.  Capillary and hydrostatic terms set the
+    # drop's shape and average to zero over a symmetric drop, but on a raster
+    # they carry discretisation noise of the same order as the driving force --
+    # which is how the first version ended up running sideways.
     p = substrate_potential(substrate, grid, tilt_x, tilt_y)
-    p_filled = np.where(np.isfinite(p), p, 0.0)
-    gx = np.gradient(p_filled, grid.resolution, axis=1)
-    gy = np.gradient(p_filled, grid.resolution, axis=0)
 
+    # The drive is the drop's WEIGHT resolved along the slope, expressed as a
+    # pressure over the contact patch.  The obvious alternative -- taking the
+    # full potential difference across the patch -- overestimates the force by a
+    # factor 2*pi*a^3/V, about 4.4x for a 4 mm drop, because it multiplies the
+    # slope by the patch diameter *and* by the patch area.  Working it through
+    # in force units is the only way to see that; both versions look reasonable
+    # in pressure units.
     weight = thickness[liquid]
-    gx_inside = float(np.average(gx[liquid], weights=weight))
-    gy_inside = float(np.average(gy[liquid], weights=weight))
+    volume_mm3 = float(thickness.sum()) * grid.resolution**2 / 1000.0
+    patch_area = float(np.sum(liquid)) * grid.resolution**2
+    if patch_area <= 0:
+        return None
 
-    # extent of the contact patch along the direction of travel
-    contact_length = float(
-        2.0 * np.sqrt(max(np.sum(liquid) * grid.resolution**2 / np.pi, 1e-9))
-    )
-    drive = np.hypot(gx_inside, gy_inside) * contact_length
+    # mean slope of the potential inside the drop, dimensionless
+    gx_all = np.gradient(p, grid.resolution, axis=1)
+    gy_all = np.gradient(p, grid.resolution, axis=0)
+    gx_mean = float(np.average(gx_all[liquid], weights=weight))
+    gy_mean = float(np.average(gy_all[liquid], weights=weight))
+    slope = np.hypot(gx_mean, gy_mean) / RHO_G     # kPa/mm -> dimensionless
+
+    # weight in mN, spread over the contact patch in mm^2 = kPa
+    drive = (volume_mm3 * 998.0 * 1e-9 * 9.81 * 1e3) * slope / patch_area
 
     if drive <= barrier or drive <= 0:
         return None
 
+    # downhill direction from the mean gradient of the potential inside the drop
+    gx = np.gradient(p, grid.resolution, axis=1)[liquid]
+    gy = np.gradient(p, grid.resolution, axis=0)[liquid]
+    gx_inside = float(np.average(gx, weights=weight))
+    gy_inside = float(np.average(gy, weights=weight))
     norm = np.hypot(gx_inside, gy_inside)
+    if norm <= 0:
+        return None
     ux = -gx_inside / norm
     uy = -gy_inside / norm
     # advance proportionally to how far the drive beats the barrier, capped so

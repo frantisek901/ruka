@@ -40,12 +40,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ruka.flow import capillary
+from ruka.flow.capillary import GAMMA
+from ruka.flow.l0 import DropTrace, ExitReason
 from ruka.geometry.grid import Grid
 from ruka.hair.field import HairField, HairTensor
-from ruka.flow.l0 import DropTrace, ExitReason
 
-# Physical constants, SI unless the name says otherwise.
-GAMMA = 0.072          # N/m, surface tension of water at 20 C
 RHO = 998.0            # kg/m^3
 G = 9.81               # m/s^2
 
@@ -74,9 +74,7 @@ class DropSpec:
     @property
     def volume_mm3(self) -> float:
         """Volume of a spherical cap sitting on a plane at the contact angle."""
-        theta = np.radians(self.contact_angle_deg)
-        # V = (pi/3) R^3 (2 + cos t)(1 - cos t)^2 for a spherical cap
-        return float(np.pi / 3 * self.radius_mm**3 * (2 + np.cos(theta)) * (1 - np.cos(theta)) ** 2)
+        return capillary.drop_volume_mm3(self.radius_mm, self.contact_angle_deg)
 
     @property
     def weight_mn(self) -> float:
@@ -107,14 +105,12 @@ class L1Params:
 def _retention_mn(drop: DropSpec) -> float:
     """Contact-line retention force, in millinewtons.
 
-    ``gamma`` is N/m = mN/mm, so multiplying by a width in mm gives mN directly.
-    The contact width is taken as twice the contact-patch radius, which is the
-    widest chord and therefore the most conservative estimate.
+    Delegates to :mod:`ruka.flow.capillary` so that L1 and L2 are guaranteed to
+    be using the same physics.  See that module for the derivation.
     """
-    theta = np.radians(drop.contact_angle_deg)
-    patch_radius = drop.radius_mm * np.sin(theta)
-    width = 2.0 * patch_radius
-    return float(GAMMA * width * drop.hysteresis)
+    return capillary.retention_force_mn(
+        drop.radius_mm, drop.contact_angle_deg, drop.hysteresis
+    )
 
 
 def _local_incline(grid: Grid, j: int, i: int, direction: tuple[float, float],

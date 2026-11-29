@@ -130,10 +130,22 @@ def test_pressure_prefers_thick_liquid_less():
     assert p_thick[centre] < p_thin[centre]
 
 
-def test_retention_scales_inversely_with_drop_height():
+def test_retention_depends_on_the_contact_patch_not_the_film_height():
+    """The barrier is set by the patch, so film height must not change it.
+
+    An earlier version divided by the film's peak height, which made the barrier
+    depend on how the patch happened to be initialised.  That is not the physics;
+    the contact line does not know how deep the liquid behind it is.
+    """
     tall = np.full((11, 11), 4000.0)
     short = np.full((11, 11), 1000.0)
-    assert retention_kpa(tall, 4.0, L2Params()) < retention_kpa(short, 4.0, L2Params())
+    assert retention_kpa(tall, 4.0, L2Params()) == pytest.approx(
+        retention_kpa(short, 4.0, L2Params())
+    )
+
+
+def test_retention_falls_with_drop_size():
+    assert retention_kpa(None, 6.0, L2Params()) < retention_kpa(None, 4.0, L2Params())
 
 
 # ------------------------------------------------------------------ behaviour

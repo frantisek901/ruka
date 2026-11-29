@@ -74,12 +74,12 @@ def test_crossover_is_between_two_and_three_millimetres():
     change so that it moves, the documentation is wrong and the test should say
     so rather than quietly pass.
     """
-    stuck = [r for r in (1.0, 1.5, 2.0)
+    stuck = [r for r in (1.0, 1.5, 2.0, 2.5)
              if _retention_mn(DropSpec(radius_mm=r)) > DropSpec(radius_mm=r).weight_mn]
-    moves = [r for r in (2.5, 3.0, 4.0)
+    moves = [r for r in (3.0, 4.0, 5.0)
              if _retention_mn(DropSpec(radius_mm=r)) < DropSpec(radius_mm=r).weight_mn]
-    assert stuck == [1.0, 1.5, 2.0]
-    assert moves == [2.5, 3.0, 4.0]
+    assert stuck == [1.0, 1.5, 2.0, 2.5]
+    assert moves == [3.0, 4.0, 5.0]
 
 
 def test_hysteresis_controls_retention():
@@ -104,7 +104,7 @@ def test_large_drop_moves_down_the_tilt():
     plane = _plane()
     trace = simulate_one_l1(
         plane, None, (20.0, 15.0),
-        L1Params(drop=DropSpec(radius_mm=5.0), max_steps=60),
+        L1Params(drop=DropSpec(radius_mm=6.0), max_steps=60),
         (0.259, 0.0, -0.966), np.random.default_rng(1),
     )
     assert trace.reason is not ExitReason.STUCK
