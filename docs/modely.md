@@ -1,0 +1,134 @@
+# Tři úrovně modelu a jak se liší
+
+Projekt má tři úrovně, každá v samostatném modulu, každá s vlastním rozhraním,
+které je ale zaměnitelné. To je celý smysl: `ruka compare` pustí na stejné
+starty stejné ruky dva nebo tři modely a ukáže, **kde se rozcházejí**.
+
+| | modul | co je kapka | hnací síla | náklad |
+|---|---|---|---|---|
+| **L0** | `flow/l0.py` | bod | vážený sklon + šum, parametr $\beta$ | 4 ms/kapku |
+| **L1** | `flow/l1.py` | tuhé těleso s kontaktní plochou | silová bilance, fyzikální konstanty | 26 ms/kapku |
+| **L2** | `flow/l2.py` | pole tloušťky | tlakový potenciál + kontaktní linie | 2800 ms/kapku |
+
+Doba je naměřená na mřížce 0,5 mm (331 × 431 bodů) pro kapku startující na
+prstu realistické ruky, 100–200 kroků. L2 je o dva řády dražší než L1 a to je
+důvod, proč se používá jen na srovnání, ne na dávky.
+
+---
+
+## L0: náhodná procházka se směrovou cenou
+
+Kapka je bod. V každém kroku zvažuje osm sousedů a vybírá váženě podle
+
+$$p_i\propto\exp\!\bigl[-\beta(\Delta h_i + g_i + c_i)\bigr]$$
+
+kde $\Delta h$ je stoupání, $g$ složka gravitace ve směru kroku a $c$ cena za
+přejetí chlupu napříč. $\beta$ je volný parametr: velké $\beta$ = kapka sleduje
+spád, malé = rozlévá se.
+
+**Co umí:** tisíce běhů, mapy povodí, rozptyl. **Co neumí:** říct, jestli se
+kapka vůbec pohne. $\beta$ to jen předstírá prahem `stick_threshold`.
+
+---
+
+## L1: silová bilance
+
+Kapka má poloměr $R$, kontaktní plochu a dvě protichůdné síly:
+
+- **váha po sklonu** $\rho V g \sin\alpha$, kde $\alpha$ je celkový sklon (tvar
+  ruky **plus** její natočení, vektorově),
+- **retence kontaktní linie** $\gamma w \Delta\cos\theta$.
+
+Pohne se, jen když váha převýší retenci. Poměr roste jako $R^2$ (váha $\sim R^3$,
+retence $\sim R$), takže mezi 2 a 2,5 mm je crossover:
+
+| $R$ | váha | retence | kritický sklon |
+|---|---|---|---|
+| 2,0 mm | 0,102 mN | 0,111 mN | nikdy |
+| 2,5 mm | 0,199 mN | 0,139 mN | 44° |
+| 4,0 mm | 0,814 mN | 0,223 mN | 16° |
+| 6,0 mm | 2,748 mN | 0,334 mN | 7° |
+
+Navíc kapilární tah do žlábků (podle gradientu křivosti) a odpor chlupů.
+
+**Co umí:** říct, že malá kapka stojí a velká jede, a kde přesně. **Co neumí:**
+deformaci kapky, ocásek, rozpad.
+
+---
+
+## L2: tlakový potenciál
+
+Kapka je pole tloušťky $h(x,y)$. Tlak na jejím dně
+
+$$\Pi=\rho g\bigl(z_s - x\sin\alpha\bigr)-\rho g h-\gamma\kappa$$
+
+a kapalina teče po spádu $\nabla\Pi$. Kontaktní linie se posouvá jako celek, když
+tlakový rozdíl přes ni převýší hysterezi.
+
+**Proč ne klasická lubrikace:** byla vyzkoušena a zavržena. Pro 3mm kapku
+predikuje metry za sekundu, což je řádově mimo platnost tenkovrstvé aproximace.
+Radši pomalejší poctivý model než rychlá špatná odpověď.
+
+**Co umí:** zachovat tvar kapky a její objem. **Co neumí:** chlupy — vyhodí
+`NotImplementedError`, protože chlup je liniová síla a tenhle model linie nemá.
+
+---
+
+## Jak je číst
+
+**Čísla z L0 nejsou fyzikální výsledek.** Jsou to čísla modelu s parametrem,
+který jsem zvolil, aby tok vypadal jako voda. Mají cenu potud, že ukazují, že
+aparát funguje a že rozdíly mezi starty jsou velké.
+
+**L1 je fyzikálně obhajitelný do té míry, do jaké jsou obhajitelné konstanty.**
+$\gamma$, $\rho$, $g$ jsou skutečné; hystereze 0,4 a kontaktní úhel 75° jsou
+odhady z literatury pro kůži. Model neřeší kontaktní linii, nahrazuje ji šířkou
+a hysterezí.
+
+**L2 slouží jako reference na jednoduchém případě** — hladký svah, žádné chlupy.
+Když se L1 a L2 rozejdou na hladkém svahu, chyba je v L1. Když se rozejdou na
+chlupaté ruce, může to být chlupy, které L2 neumí.
+
+---
+
+## Srovnání
+
+```bash
+# dva modely, 10 kapek z jednoho místa
+ruka compare hands/realistic_v1.yaml --models L0 L1 -n 10
+
+# všechny tři, 8 startů
+ruka compare hands/realistic_v1.yaml --models L0 L1 L2 -n 4
+```
+
+Výstup: `summary.json` s tím, kolik kapek skončilo jak, a pro každou dvojici
+modelů **shodu oblastí** (uteče kapka stejnou částí ruky?) a **vzdálenost konců**.
+K tomu `comparison.png` z ggplot2: šipky ze startů do konců, barva = model.
+
+### První čísla (realistická ruka, kapka R = 4 mm, start na prstu)
+
+| dvojice | shoda oblastí | vzdálenost konců |
+|---|---|---|
+| L0 vs L1 | 100 % | 3,8 mm |
+| L0 vs L2 | 100 % | 1,3 mm |
+| L1 vs L2 | 100 % | 8,0 mm |
+
+Všechny tři se shodnou, kudy kapka uteče, a rozejdou se v tom, jak daleko dojde.
+To je konzistentní s tím, že L0 a L1 se liší hlavně v tom, jestli se kapka vůbec
+pohne, ne v tom, kterým směrem.
+
+**Pozor na interpretaci:** shoda oblastí 100 % při 4 kapkách není výsledek, je to
+kontrola, že aparát běží. Skutečné srovnání potřebuje desítky startů, a to už je
+na L2 pomalé.
+
+---
+
+## Co je potřeba doladit
+
+1. **Kalibrace $\beta$ v L0** na skutečnou hysterezi, aby L0 a L1 měly stejnou
+   fyzikální stupnici. Zatím je $\beta$ bezrozměrné číslo.
+2. **L1 a L2 na stejném svahu bez chlupů**: teprve to je test L1. Zatím
+   porovnáváme na ruce, kde L2 chlupy neumí, takže rozdíl nejde připsat.
+3. **L2 je pomalé** na dávky (2,8 s/kapku). Na srovnání s desítkami startů to
+   nestačí; chce to buď zúžit doménu na okolí kapky, nebo omezit na hladký svah
+   bez ruky, kde je to fyzikálně nejcennější test.
