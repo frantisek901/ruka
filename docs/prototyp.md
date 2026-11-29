@@ -80,11 +80,24 @@ v rovině stolu.
 | (120, −9) střed prostředníčku | x 130, y −17 | 7,9 mm | 196× meziprstí, 4× koneček |
 | (90, 50) palec | x 102, y +45 | 2,5 mm | 200× okraj dlaně |
 
-Dvě věci stojí za pozornost. Za prvé, **start na prostředníčku skončí skoro
-vždy v meziprstí** — prst je úzký a kapka po jeho boku sjede dolů, místo aby
-dojela na koneček. Za druhé, **palec je nejdeterminističtější**: rozptyl 2,5 mm
-oproti 12 mm na dlani. To odpovídá geometrii — palec je široký a má jednoznačný
-spád k okraji dlaně, zatímco hřbet dlaně je plochý a o směru rozhoduje šum.
+Stejná měření na realistické ruce (jiný tvar, stejné starty) dají jiné
+rozdělení — a to je samo o sobě informace:
+
+| start | medián konce | rozptyl | kam dojede |
+|---|---|---|---|
+| (40, −5) | x 120, y −18 | 12,7 mm | 172× bok prstu, 28× meziprstí |
+| (120, −9) | x 131, y −2 | 9,5 mm | 182× bok prstu, 18× koneček |
+| (90, 50) | x 102, y +46 | 1,4 mm | 199× okraj dlaně |
+
+**Pozor na čtení těchto tabulek:** stejný start na dvou rukou vede na opačnou
+stranu (u abstraktní ruky 159× meziprstí, u realistické 172× bok prstu).
+To je přesně to, co projekt zkoumá — ale znamená to, že čísla se nesmí
+přenášet mezi modely ruky. Vždycky je potřeba říct, na které ruce.
+
+Dvě věci, které platí pro obě ruce: **palec je nejdeterminističtější** (rozptyl
+1,4–2,5 mm oproti 12 mm na dlani) — je široký a má jednoznačný spád k okraji,
+zatímco hřbet dlaně je plochý a o směru rozhoduje šum. A **hřbet dlaně má
+rozptyl přes 12 mm** na obou rukou, což je řádově víc než velikost kapky.
 
 Mapa povodí (95 startů, rozestup 10 mm) dala toto rozdělení konců: 47× bok
 prstu, 36× meziprstí, 6× koneček, 6× okraj dlaně. Voda z hřbetu ruky tedy
