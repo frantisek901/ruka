@@ -43,11 +43,11 @@ def exit_region(
     if abs(y) > 42:
         return "okraj dlaně"
     if fingers:
-        for fy, half, _side in fingers:
+        for _name, (fy, half, _side) in fingers:
             if abs(y - fy) < 0.85 * half:
                 return "koneček" if x > 140 else "bok prstu"
         # between two fingers: inside the span but in none of them
-        span = [f[0] for f in fingers]
+        span = [f[1][0] for f in fingers]
         if min(span) < y < max(span):
             return "meziprstí"
     if x > 130:
@@ -55,31 +55,67 @@ def exit_region(
     return "bok prstu"
 
 
+#: Labels ordered from the fingertip end of the hand back towards the wrist.
 REGION_ORDER = ["koneček", "meziprstí", "bok prstu", "okraj dlaně", "zápěstí"]
 
 REGION_COLOURS = ["#1f6fb2", "#d9534f", "#e08a1e", "#7a4fa3", "#2e8b57"]
 
 
-def finger_spans(spec) -> list[tuple[float, float, float]]:
-    """``(y at the knuckle, half width, side)`` for every finger of a hand.
+def finger_of(y: float, fingers: list[tuple[float, float, float]]) -> str | None:
+    """Which finger an endpoint at this ``y`` belongs to, if any."""
+    for name, (fy, half, _side) in fingers:
+        if abs(y - fy) < half + 3.0:
+            return name
+    return None
+
+
+def finger_regions(
+    ends: np.ndarray, spec, fingers: list[tuple[float, float, float]]
+) -> np.ndarray:
+    """Per-finger labels: which finger the drop ran off, or a coarse fallback.
+
+    The coarse five-category classification is too blunt to show where the
+    interesting uncertainty lives: two drops that end 75 mm apart can both be
+    "the side of a finger" and the map then claims a certainty the data does not
+    support.  Naming the finger fixes that, at the cost of often leaving a start
+    with a genuinely split outcome -- which is the honest picture.
+    """
+    names = {f.name: f for f in spec.fingers}
+    out = []
+    for x, y in ends:
+        name = finger_of(float(y), fingers)
+        if name is None:
+            out.append(exit_region(float(x), float(y), fingers))
+            continue
+        finger = names[name]
+        tip_reached = float(x) > finger.tip[0] - 0.6 * (
+            finger.tip[0] - finger.root[0]
+        )
+        out.append(f"{name}: {'koneček' if tip_reached else 'bok'}")
+    return np.array(out)
+
+
+def finger_spans(spec) -> list[tuple[str, tuple[float, float, float]]]:
+    """``(name, (y at the knuckle, half width, side))`` for every finger.
 
     Used by :func:`exit_region` so that the label of an endpoint follows the shape
     of the hand being simulated, not a hard-coded number.
     """
     out = []
     for f in spec.fingers:
-        # y at the knuckle end, and the half width there
         t = 0.15
         y = f.root[1] + t * (f.tip[1] - f.root[1])
         half = f.radius + t * (f.tip_radius - f.radius)
         side = 1.0 if f.root[1] > 0 else -1.0
-        out.append((y, half, side))
+        out.append((f.name, (y, half, side)))
     return out
 
 
 def summarise_replicates(
     replicate_ends: list[np.ndarray],
     fingers: list[tuple[float, float, float]] | None = None,
+    spec=None,
+    granularity: str = "coarse",
 ) -> dict[str, np.ndarray]:
     """Turn per-start replicate endpoints into the numbers the map needs.
 
@@ -100,7 +136,10 @@ def summarise_replicates(
         ends = np.atleast_2d(ends)
         spread[k] = float(np.hypot(np.std(ends[:, 0]), np.std(ends[:, 1])))
 
-        labels = [exit_region(float(x), float(y), fingers) for x, y in ends]
+        if granularity == "finger" and spec is not None and fingers is not None:
+            labels = list(finger_regions(ends, spec, fingers))
+        else:
+            labels = [exit_region(float(x), float(y), fingers) for x, y in ends]
         counts = {lab: labels.count(lab) for lab in set(labels)}
         best = max(counts, key=counts.get)
         region[k] = best

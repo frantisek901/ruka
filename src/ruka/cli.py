@@ -218,7 +218,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         fingers = basins.finger_spans(spec)
 
         stats = basins.summarise_replicates(
-            [ends_by_start[:, k, :] for k in range(len(starts))], fingers
+            [ends_by_start[:, k, :] for k in range(len(starts))], fingers,
+            spec=spec, granularity="finger",
         )
         base = Path(args.fig or "out/fig") / f"{name}_basins"
         data = base / "data"

@@ -129,12 +129,31 @@ plot_basins <- function() {
   basins <- read_csv_simple("basins.csv")
   meta <- read_meta()
 
-  region_levels <- c("koneček", "meziprstí", "bok prstu", "okraj dlaně", "zápěstí")
-  region_colours <- c(
+  # The labels may be coarse ("bok prstu") or per-finger ("index: bok"), so the
+  # palette is built from whatever is actually present rather than from a fixed
+  # list.  A fixed list silently turns unknown labels grey, which looks like
+  # "no data" instead of "a category I forgot".
+  present <- unique(basins$region)
+  coarse_colours <- c(
     "koneček" = "#1f6fb2", "meziprstí" = "#d9534f", "bok prstu" = "#e08a1e",
     "okraj dlaně" = "#7a4fa3", "zápěstí" = "#2e8b57"
   )
-  basins$region <- factor(basins$region, levels = region_levels)
+  finger_colours <- c(
+    "index: bok" = "#e08a1e", "index: koneček" = "#1f6fb2",
+    "middle: bok" = "#b8860b", "middle: koneček" = "#2e8b57",
+    "ring: bok" = "#8c6d1f", "ring: koneček" = "#4a90a4",
+    "little: bok" = "#a0a0a0", "little: koneček" = "#6a4c93",
+    "thumb: bok" = "#c06060", "thumb: koneček" = "#40826d"
+  )
+  palette <- c(coarse_colours, finger_colours)
+  missing <- setdiff(present, names(palette))
+  if (length(missing) > 0) {
+    extra <- scales::hue_pal()(length(missing))
+    names(extra) <- missing
+    palette <- c(palette, extra)
+  }
+  region_colours <- palette[present]
+  basins$region <- factor(basins$region, levels = present)
 
   p_where <- ggplot() +
     hand_layer(grid, alpha = 0.30) +
