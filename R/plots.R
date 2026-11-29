@@ -319,6 +319,33 @@ plot_patterns <- function() {
   p_map / p_unc + plot_layout(heights = c(2.2, 1))
 }
 
+# ------------------------------------------------------------ hair field
+plot_hair <- function() {
+  d <- read_csv_simple("orientation.csv")
+  meta <- read_meta()
+
+  # angle is on a half-turn; map it to hue so opposite directions look alike
+  d$angle_deg <- (d$angle * 180 / pi) %% 180
+  d$trusted <- d$strength > 0.25
+
+  ggplot(d[d$trusted, ], aes(x = col, y = -row, fill = angle_deg)) +
+    geom_raster() +
+    scale_fill_gradientn(
+      colours = c("#1f6fb2", "#2e8b57", "#e08a1e", "#b2182b", "#7a4fa3",
+                  "#1f6fb2"),
+      breaks = c(0, 45, 90, 135), limits = c(0, 180),
+      name = "směr chlupu"
+    ) +
+    coord_fixed() +
+    labs(x = "px", y = "px",
+         title = "směrové pole chlupů z fotky",
+         subtitle = sprintf("průměrná síla orientace %.2f; netransparentní jen pixely nad prahem",
+                            meta$mean_strength %||% NA)) +
+    theme_ruka(base_size = 9) +
+    theme(panel.grid = element_blank(),
+          legend.key.width = unit(0.5, "cm"))
+}
+
 # ------------------------------------------------------------------- driver
 p <- switch(
   kind,
@@ -329,13 +356,14 @@ p <- switch(
   trajectories = plot_trajectories(),
   comparison = plot_comparison(),
   patterns = plot_patterns(),
+  hair = plot_hair(),
   stop(sprintf("neznámý typ grafu '%s'", kind))
 )
 
 width <- switch(kind, heatmap = 9, paths = 9, basins = 15, section = 6.4,
-                trajectories = 9, comparison = 9, patterns = 10, 9)
+                trajectories = 9, comparison = 9, patterns = 10, hair = 7, 9)
 height <- switch(kind, heatmap = 5, paths = 5, basins = 5.2, section = 4.4,
-                 trajectories = 5, comparison = 5.4, patterns = 8, 5)
+                 trajectories = 5, comparison = 5.4, patterns = 8, hair = 7, 5)
 
 dir.create(dirname(out_path), recursive = TRUE, showWarnings = FALSE)
 ggsave(out_path, p, width = width, height = height, dpi = 200, bg = "white")

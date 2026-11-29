@@ -346,6 +346,46 @@ def comparison_table(runs):
     return agreement_table(runs)
 
 
+def _cmd_extract(args: argparse.Namespace) -> int:
+    """Read a photo and save the hair pattern it implies."""
+    from ruka.hair.extract import extract
+    from ruka.viz import rplot, tables
+
+    field = extract(args.image, px_per_mm=args.px_per_mm,
+                    min_strength=args.min_strength)
+    print(f"obrázek {field.shape[1]} x {field.shape[0]} px, "
+          f"průměrná orientace {field.mean_strength:.2f}")
+
+    if field.mean_strength < 0.15:
+        print("  pozor: pole je slabé, fotka nejspíš nemá dost kontrastní chlupy",
+              file=sys.stderr)
+
+    # write the field as a tidy grid for R, plus a text summary
+    out = Path(args.out or "out/hair")
+    out.mkdir(parents=True, exist_ok=True)
+    data = Path(args.fig or "out/fig") / "hair"
+    (data / "data").mkdir(parents=True, exist_ok=True)
+
+    rows = []
+    step = max(1, args.downsample)
+    for j in range(0, field.shape[0], step):
+        for i in range(0, field.shape[1], step):
+            rows.append(f"{i},{j},{field.angle[j, i]:.4f},"
+                        f"{field.strength[j, i]:.4f}")
+    (data / "data" / "orientation.csv").write_text(
+        "col,row,angle,strength\n" + "\n".join(rows) + "\n", encoding="utf-8"
+    )
+    tables.write_meta(data / "data", px_per_mm=field.px_per_mm,
+                      rows=field.shape[0], cols=field.shape[1],
+                      mean_strength=field.mean_strength)
+    try:
+        print(f"  -> {rplot.render('hair', data / 'data', out / 'field.png')}")
+    except rplot.PlotError as exc:
+        print(f"  graf se nepovedl: {exc}", file=sys.stderr)
+        return 3
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Start the hand editor and print its URL."""
     import time
@@ -461,6 +501,16 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("-o", "--out", default=None)
     c.add_argument("--fig", default=None)
     c.set_defaults(func=_cmd_compare)
+
+    ex = sub.add_parser("extract", help="vytáhne pattern chlupů z fotky")
+    ex.add_argument("image", help="cesta k obrázku")
+    ex.add_argument("--px-per-mm", type=float, default=None,
+                    help="kolik pixelů je jeden milimetr kůže")
+    ex.add_argument("--min-strength", type=float, default=0.25)
+    ex.add_argument("--downsample", type=int, default=4)
+    ex.add_argument("-o", "--out", default=None)
+    ex.add_argument("--fig", default=None)
+    ex.set_defaults(func=_cmd_extract)
 
     sv = sub.add_parser("serve", help="spustí webový editor ruky")
     sv.add_argument("spec", help="cesta k YAML specu ruky")
