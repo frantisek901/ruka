@@ -73,6 +73,37 @@ def test_barrier_pressure_falls_as_the_drop_grows():
     assert small / big == pytest.approx(3.0, rel=1e-9)
 
 
+@pytest.mark.parametrize(
+    "slope_deg,theta_deg,expected_mm",
+    [
+        (15.0, 90.0, 4.1),
+        (15.0, 60.0, 6.9),
+        (30.0, 90.0, 3.0),
+        (60.0, 90.0, 2.3),
+        (90.0, 90.0, 2.1),
+        (90.0, 60.0, 3.5),
+    ],
+)
+def test_critical_radius_matches_the_table_in_docs(slope_deg, theta_deg, expected_mm):
+    """The table in docs/fyzika.md must be what the code computes.
+
+    If this fails, either the constants changed or the documentation went stale
+    -- and the documentation is what a reader trusts before running anything.
+    """
+    from ruka.flow import capillary as cap
+
+    lo, hi = 0.5, 15.0
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        weight = cap.drop_volume_mm3(mid, theta_deg) * 998 * 9.81 * 1e-9 * 1e3
+        drive = weight * np.sin(np.radians(slope_deg))
+        if drive > cap.retention_force_mn(mid, theta_deg, 0.4):
+            hi = mid
+        else:
+            lo = mid
+    assert hi == pytest.approx(expected_mm, abs=0.15)
+
+
 def test_zero_contact_patch_is_rejected():
     """A contact angle of 180 degrees means the drop does not touch at all."""
     with pytest.raises(ValueError, match="nulový"):

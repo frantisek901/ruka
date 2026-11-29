@@ -61,22 +61,31 @@ skluz je
 $$\rho V g\sin\alpha=\gamma\,w\,\Delta\cos\theta$$
 
 Síla hmotnosti roste jako $R^3$, retence jako $R$ — proto malé kapky drží a
-velké jedou. Pro kapku, která je zhruba polokulová ($\theta\approx 90°$,
-$V=\tfrac{2}{3}\pi R^3$, $w=2R$) a $\Delta\cos\theta=0{,}5$:
+velké jedou. Retence je integrál přes kontaktní linii, a ten dá pro kruhovou
+patku faktorem $\pi$:
 
-$$R_{krit}\approx \frac{1{,}9\ \text{mm}}{\sqrt{\sin\alpha}}$$
+$$F_{ret}=\gamma\,\pi a\,\Delta\cos\theta,\qquad a=R\sin\theta$$
 
-| sklon $\alpha$ | $R_{krit}$, polokulová kapka | $R_{krit}$, $\theta\approx 60°$ |
+kde $a$ je poloměr kontaktní plochy. Pro $\Delta\cos\theta=0{,}5$ a dvě
+velikosti kontaktního úhlu:
+
+| sklon $\alpha$ | $R_{krit}$, $\theta=90°$ | $R_{krit}$, $\theta=60°$ |
 |---|---|---|
-| 15° | 3,7 mm | 6,1 mm |
-| 30° | 2,6 mm | 4,4 mm |
-| 60° | 2,2 mm | 3,6 mm |
-| 90° | 1,9 mm | 3,1 mm |
+| 15° | 4,1 mm | 6,9 mm |
+| 30° | 3,0 mm | 5,0 mm |
+| 60° | 2,3 mm | 3,8 mm |
+| 90° | 2,1 mm | 3,5 mm |
 
-Rozptyl mezi 2 a 6 mm není nejistota měření, ale důsledek modelu tvaru kapky:
+Rozptyl mezi 2 a 7 mm není nejistota měření, ale důsledek modelu tvaru kapky:
 plošší kapka má delší kontaktní linii a drží víc. Pro experiment proto volíme
-$R$ = 1; 2; 3; 5 mm (objem položené kapky $\tfrac{2}{3}\pi R^3$ ≈ 2; 17; 57;
-262 µL), aby první ležela pod prahem a poslední výrazně nad ním.
+$R$ = 2; 3; 4; 6 mm (objem položené kapky ≈ 10; 35; 83; 281 µL), aby první
+ležela pod prahem i na svislé stěně a poslední byla nad ním i při 15°.
+
+**Tabulka je odvozená, ne měřená.** Hodnoty počítá
+`ruka.flow.capillary` a totéž kritérium používají L1 i L2, takže čísla
+v simulaci musí sedět s tabulkou — pokud ne, je chyba v kódu, ne ve fyzice.
+Test `tests/test_l1.py::test_crossover_is_between_two_and_three_millimetres`
+to hlídá pro vodorovnou rovinu.
 
 **Chlupy tento práh zvyšují**, ne snižují — pinning na překážkách přidává
 bariéru. Reálná hranice na chlupaté ruce bude výš než na hladké kůži a to je
