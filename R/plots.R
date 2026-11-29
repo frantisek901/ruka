@@ -281,6 +281,44 @@ plot_comparison <- function() {
     theme_ruka()
 }
 
+# -------------------------------------------------------------- patterns
+plot_patterns <- function() {
+  grid <- read_csv_simple("grid.csv")
+  pat <- read_csv_simple("pattern_starts.csv")
+  meta <- read_meta()
+
+  pat$pattern <- factor(pat$pattern,
+                        levels = c("poisson", "distal", "radial",
+                                   "vortex", "feather", "aligned"))
+
+  p_map <- ggplot(pat, aes(x = x, y = y, fill = purity)) +
+    geom_point(shape = 22, size = 2.4, stroke = 0) +
+    scale_fill_gradientn(
+      colours = c("#b2182b", "#f4a582", "#f7f7f7", "#92c5de", "#2166ac"),
+      limits = c(0, 1), name = "podíl\nnejčastějšího\nkonce"
+    ) +
+    coord_fixed() +
+    facet_wrap(~pattern, ncol = 3) +
+    labs(x = "x (mm)", y = "y (mm)",
+         title = meta$title %||% "vliv patternu chlupů",
+         subtitle = paste0("každý bod = start; modrý = osud je rozhodnutý, ",
+                           "červený = kapka se rozhoduje podle šumu")) +
+    theme_ruka(base_size = 9) +
+    theme(panel.grid = element_blank())
+
+  p_unc <- ggplot(pat, aes(x = pattern, y = purity, fill = pattern)) +
+    geom_boxplot(outlier.size = 0.6, linewidth = 0.3) +
+    scale_fill_brewer(palette = "Set2", guide = "none") +
+    scale_y_continuous(limits = c(0, 1)) +
+    labs(x = NULL, y = "podíl nejčastějšího konce",
+         title = "jak moc pattern rozhoduje",
+         subtitle = "nízko = kapka si vybírá podle šumu") +
+    theme_ruka(base_size = 9) +
+    theme(axis.text.x = element_text(angle = 20, hjust = 1))
+
+  p_map / p_unc + plot_layout(heights = c(2.2, 1))
+}
+
 # ------------------------------------------------------------------- driver
 p <- switch(
   kind,
@@ -290,13 +328,14 @@ p <- switch(
   section = plot_section(),
   trajectories = plot_trajectories(),
   comparison = plot_comparison(),
+  patterns = plot_patterns(),
   stop(sprintf("neznámý typ grafu '%s'", kind))
 )
 
 width <- switch(kind, heatmap = 9, paths = 9, basins = 15, section = 6.4,
-                trajectories = 9, comparison = 9, 9)
+                trajectories = 9, comparison = 9, patterns = 10, 9)
 height <- switch(kind, heatmap = 5, paths = 5, basins = 5.2, section = 4.4,
-                 trajectories = 5, comparison = 5.4, 5)
+                 trajectories = 5, comparison = 5.4, patterns = 8, 5)
 
 dir.create(dirname(out_path), recursive = TRUE, showWarnings = FALSE)
 ggsave(out_path, p, width = width, height = height, dpi = 200, bg = "white")

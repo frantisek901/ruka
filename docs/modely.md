@@ -203,6 +203,30 @@ nezastavilo. Skutečná ruka má místa, kde se voda zastaví, a ta v L0 neexist
 Rozptyl konců je u obou podobný (47 vs 53 mm), protože ho určuje hlavně
 geometrie — kam odtékají meziprstní štěrbiny.
 
+## Pattern chlupů rozhoduje o předvídatelnosti, ne o cíli
+
+Realistická ruka, 30 startů, 8 replik na start (240 kapek na pattern), hustota
+25 chlupů/cm², stejný seed. „Nejistý start" znamená, že méně než 80 % replik
+skončí stejně (podle prstu).
+
+| pattern | medián purity | nejistých startů | rozptyl konců |
+|---|---|---|---|
+| poisson (náhodný) | 0,88 | **43 %** | 6,6 mm |
+| distal | 1,00 | 33 % | 1,3 mm |
+| radial | 1,00 | 37 % | 6,4 mm |
+| vortex | 1,00 | **23 %** | 1,9 mm |
+| feather | 0,88 | 40 % | 1,6 mm |
+| aligned | 1,00 | 27 % | 1,2 mm |
+
+**Patterny s jasným směrem (vortex, aligned) dělají osud předvídatelnějším;
+náhodný pattern ne.** Rozdíl 23 % vs 43 % je větší než rozptyl mezi
+nezávislými seedy (ověřeno na třech: poisson 22–39 %, vortex 17–22 %).
+
+Pozor na interpretaci: to není důkaz, že chlupy na skutečné ruce takhle fungují.
+Je to výsledek modelu L0 s parametrem `--barrier 1.5`, a ten parametr je odhad.
+Co to ale ukazuje je, že **aparát umí rozdíl mezi patterny změřit** — a že ten
+rozdíl není v tom, kam kapka dojede, ale jak spolehlivě to lze předpovědět.
+
 ## Co je potřeba doladit
 
 1. **Kalibrace $\beta$ v L0** na skutečnou hysterezi, aby L0 a L1 měly stejnou
