@@ -100,8 +100,12 @@ Klíčové prvky specu:
 - [docs/fyzika.md](docs/fyzika.md) — co modelujeme a proč, s odhady řádů
 - [docs/modely.md](docs/modely.md) — tři úrovně modelu, jejich náklad a shoda
 - [docs/rozhodnuti.md](docs/rozhodnuti.md) — devět voleb a jejich odůvodnění
-- [docs/prototyp.md](docs/prototyp.md) — co prototyp umí, první čísla, co ověřit
+- [docs/prototyp.md](docs/prototyp.md) — co umí, jak spustit, první čísla
+- [docs/modely.md](docs/modely.md) — tři úrovně modelu a jak se liší
+- [docs/kalibrace.md](docs/kalibrace.md) — protokol reálného pokusu
+- [docs/rozhodnuti.md](docs/rozhodnuti.md) — devět voleb a jejich odůvodnění
 - [docs/plan.md](docs/plan.md) — plán projektu a milníky M0–M7
+- [report/ruka.qmd](report/ruka.qmd) — souvislý report (Quarto)
 
 ## Grafy kreslí R
 
@@ -128,6 +132,16 @@ ruka compare hands/realistic_v1.yaml --models L0 L1 L2 -n 4
 ```
 
 Podrobnosti a naměřená čísla: [docs/modely.md](docs/modely.md).
+
+## Další příkazy
+
+```bash
+ruka serve hands/realistic_v1.yaml          # editor ruky v prohlížeči
+ruka extract foto.png --px-per-mm 12        # pattern chlupů z fotky
+ruka calibrate hands/realistic_v1.yaml \
+  --frames frames/*.png --px-per-mm 4       # měření vs simulace
+quarto render report/ruka.qmd               # report
+```
 
 ## Omezení, která je dobré mít na paměti
 

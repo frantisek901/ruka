@@ -69,7 +69,23 @@ ruky. Komunikace česky, kód a komentáře anglicky, dokumentace pro tým angli
   `ruka compare`, sdílená retence v `flow/capillary.py`.
 - Realistická ruka `hands/realistic_v1.yaml`: ohnuté prsty, klouby, bulky.
 - Grafy kreslí R/ggplot2; Python jen zapisuje CSV do `out/fig/*/data/`.
-- 150 testů, `docs/prototyp.md` a `docs/modely.md` s naměřenými čísly.
+- 210 testů, `docs/prototyp.md` a `docs/modely.md` s naměřenými čísly.
+- M4: webový editor (`ruka serve`), validace před zápisem.
+- M5: extrakce chlupů z fotky (structure tensor, šumová podlaha).
+- M6: kalibrační trať (`ruka calibrate`, Fréchetova vzdálenost).
+- M7: `report/ruka.qmd` -- Quarto report pro Fráňu.
+
+## Mapa dokumentace
+
+| soubor | co v něm je | pro koho |
+|---|---|---|
+| `docs/fyzika.md` | co modelujeme a proč, odvození, meze | František, Fráňa |
+| `docs/modely.md` | tři úrovně, naměřená čísla, srovnání | František |
+| `docs/rozhodnuti.md` | devět voleb a jejich odůvodnění | František |
+| `docs/prototyp.md` | co běží, jak spustit, první čísla | kdokoli |
+| `docs/kalibrace.md` | protokol reálného pokusu | František, Fráňa |
+| `docs/plan.md` | plán a milníky | František |
+| `report/ruka.qmd` | souvislý text projektu | Fráňa |
 
 ## Grafy
 
@@ -79,7 +95,6 @@ jako záložní cesta pro testy a pro případ, že R není po ruce.
 
 ## Co následuje
 
-- M4: webový editor
-- M5: extrakce chlupů z fotky
-- M6: kalibrační trať
-- M7: L2 referenční model + Quarto report
+- Reálná kalibrace: protokol je hotový, chybí video.
+- Ověření L1 proti L2 na víc než jednom svahu.
+- Zrychlit L2 (2,8 s/kapku) zúžením domény na okolí kapky.

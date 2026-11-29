@@ -227,10 +227,44 @@ Je to výsledek modelu L0 s parametrem `--barrier 1.5`, a ten parametr je odhad.
 Co to ale ukazuje je, že **aparát umí rozdíl mezi patterny změřit** — a že ten
 rozdíl není v tom, kam kapka dojede, ale jak spolehlivě to lze předpovědět.
 
+## Souhlasí L1 a L2? Záleží na tom, co se ptáš
+
+Devět sklonů (0–60°) × čtyři velikosti kapky (R = 3–6 mm), rovinný svah bez
+chlupů, 36 případů. Skript `scripts/slope_sweep.py`.
+
+| otázka | shoda |
+|---|---|
+| pohne se kapka vůbec? | **33/36 = 92 %** |
+| jak daleko dojde, když se pohne? | L2 ujede medián **9 %** toho co L1 |
+
+Rozdíl není chyba v jednom z modelů, je to rozdíl v tom, co ta která úroveň
+řeší:
+
+- **L1 je tuhé těleso.** Jakmile váha převýší retenci, dá se do pohybu a
+  nezastaví se, dokud nedojde na okraj. Má jen tři stavy: stojí, jede, je mimo.
+  Proto v tabulce výš skoro vždycky `max_steps` — kapka jede po celou dobu
+  výpočtu.
+- **L2 je pole tloušťky.** Kapka se při pohybu deformuje a část hybnosti
+  spotřebuje na přelévání, takže se po každém kousku zastaví a musí být
+  tlakovým rozdílem znovu postrčena. Odtud `stuck` u většiny případů.
+
+**Co z toho plyne pro projekt:** na otázku „pohne se kapka?" se dá věřit oběma
+úrovním. Na otázku „jak daleko dojde?" ani jedné, dokud neproběhne kalibrace.
+Poměr 9 % je natolik velký, že ho nemůže vysvětlit zaokrouhlení ani nastavení
+jednoho parametru — je to strukturální rozdíl mezi tuhým a deformovatelným
+modelem.
+
+Tohle je přesně ten druh výsledku, který má cenu zapsat i když není hezký:
+kdyby se v reportu objevilo jedno číslo „délka cesty", vydávalo by za víc, než
+model umí.
+
 ## Co je potřeba doladit
 
-1. **Kalibrace $\beta$ v L0** na skutečnou hysterezi, aby L0 a L1 měly stejnou
+1. **Rozdíl v délce cesty mezi L1 a L2** je strukturální (9 %). Buď L1
+   potřebuje tření, které ho zastaví, nebo L2 potřebuje setrvačnost. Rozhodnout
+   to nejde bez kalibrace — to je otázka, kterou musí zodpovědět reálné video.
+2. **Kalibrace $\beta$ v L0** na skutečnou hysterezi, aby L0 a L1 měly stejnou
    fyzikální stupnici. Zatím je $\beta$ bezrozměrné číslo.
-2. **L2 je pomalé** na dávky (2,8 s/kapku). Na srovnání s desítkami startů to
+3. **L2 je pomalé** na dávky (2,8 s/kapku). Na srovnání s desítkami startů to
    nestačí; chce to buď zúžit doménu na okolí kapky, nebo omezit na hladký svah
    bez ruky, kde je to fyzikálně nejcennější test.
