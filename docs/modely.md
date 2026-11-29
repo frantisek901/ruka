@@ -123,6 +123,35 @@ na L2 pomalé.
 
 ---
 
+## Čistý test: hladký svah bez chlupů
+
+Tohle je jediné místo, kde jde L1 opravdu změřit — L2 chlupy neumí, takže na
+chlupaté ruce není s čím srovnávat. Rovinný svah 15°, kapka z (20, 40) mm.
+
+| $R$ | L1 délka | L2 délka | L1 kritérium | L2 kritérium |
+|---|---|---|---|---|
+| 2,0 mm | 0 | 0 | 0,24 | 0,30 |
+| 3,0 mm | 0 | 0 | 0,53 | 0,68 |
+| 4,0 mm | 0 | 0 | 0,95 | **1,21** |
+| 5,0 mm | 11,3 mm | 2,7 mm | 1,48 | 1,88 |
+| 6,0 mm | 18,6 mm | 18,7 mm | 2,13 | 2,71 |
+
+Kritérium je poměr hnací síly k retenci; nad 1 se kapka pohne. Dvě věci z tabulky:
+
+1. **Pro velkou kapku (R = 6) se modely shodnou na 0,5 %** — 18,6 vs 18,7 mm.
+   To je silný test: dva úplně různé matematické popisy dávají stejnou dráhu.
+
+2. **Pro R = 4 se rozcházejí** a L2 je blíž prahu (1,21) než L1 (0,95). L1 říká
+   „stojí", L2 „pohne se" — a obě čísla jsou blízko 1, takže to není chyba
+   znaménka, ale **kalibrační mezera**: L1 počítá retenci jako
+   $\gamma w \Delta\cos\theta$ s $w = 2R\sin\theta$, L2 jako
+   $2\gamma\Delta\cos\theta / h$ přes kontaktní plochu. Ty dva výrazy se liší
+   faktorem řádu $\sin\theta$, a na prahu to rozhodne.
+
+**To je hlavní otevřený úkol.** Retenční kritérium musí být v L1 a L2 odvozené
+ze stejného předpokladu o tvaru kontaktní linie, jinak se „shoda" mezi modely
+nedá odlišit od „shody náhodou".
+
 ## Co je potřeba doladit
 
 1. **Kalibrace $\beta$ v L0** na skutečnou hysterezi, aby L0 a L1 měly stejnou
