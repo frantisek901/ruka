@@ -42,6 +42,9 @@ python3 -m venv .venv
 
 # testy
 .venv/bin/python -m pytest
+
+# kontrola, že čísla v dokumentaci sedí s kódem
+.venv/bin/python scripts/check_docs.py
 ```
 
 Výstupy:

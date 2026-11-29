@@ -36,6 +36,11 @@ ruky. Komunikace česky, kód a komentáře anglicky, dokumentace pro tým angli
   fyziku, ale algebru.
 - **Kapilární gradient na 0,5 mm mřížce je 49× strmější než hydrostatický.**
   Explicitní schéma s ním kapku roztrhne; používá se jen pro tvar, ne pro tok.
+- **Čísla v dokumentaci zastarají tiše.** Dvě tabulky měly hodnoty bez
+  faktoru π ještě po sjednocení retence. `scripts/check_docs.py` je
+  přepočítává a běží v pytestu; po změně konstanty ho pusť.
+- **Ruce mají různá čísla.** Stejný start na abstraktní a realistické ruce vede
+  na opačnou stranu. V dokumentaci vždycky piš, na které ruce je měření.
 
 ## Konvence
 
@@ -51,6 +56,7 @@ ruky. Komunikace česky, kód a komentáře anglicky, dokumentace pro tým angli
 
 ```bash
 .venv/bin/python -m pytest              # testy
+.venv/bin/python scripts/check_docs.py  # čísla v dokumentaci vs kód
 .venv/bin/ruka info hands/abstract_v1.yaml
 .venv/bin/ruka render hands/abstract_v1.yaml
 .venv/bin/ruka run hands/abstract_v1.yaml --mode basins --spacing 10 --seed 42
