@@ -61,12 +61,21 @@ REGION_ORDER = ["koneček", "meziprstí", "bok prstu", "okraj dlaně", "zápěst
 REGION_COLOURS = ["#1f6fb2", "#d9534f", "#e08a1e", "#7a4fa3", "#2e8b57"]
 
 
-def finger_of(y: float, fingers: list[tuple[float, float, float]]) -> str | None:
-    """Which finger an endpoint at this ``y`` belongs to, if any."""
+def finger_of(y: float, fingers: list[tuple[str, tuple[float, float, float]]]) -> str | None:
+    """Which finger an endpoint at this ``y`` belongs to, if any.
+
+    The *nearest* finger wins, not the first one in the list.  Taking the first
+    match pulls thumb endpoints into the little finger, because their spans
+    overlap near the base of the thumb -- a bug that showed up as every thumb
+    drop being labelled "little".
+    """
+    best: tuple[float, str] | None = None
     for name, (fy, half, _side) in fingers:
-        if abs(y - fy) < half + 3.0:
-            return name
-    return None
+        distance = abs(y - fy)
+        if distance < half + 3.0:
+            if best is None or distance < best[0]:
+                best = (distance, name)
+    return None if best is None else best[1]
 
 
 def finger_regions(
@@ -81,9 +90,12 @@ def finger_regions(
     with a genuinely split outcome -- which is the honest picture.
     """
     names = {f.name: f for f in spec.fingers}
+    # A finger only exists where a finger physically is: an endpoint far behind
+    # the knuckles is on the wrist, whatever its y happens to be.
+    knuckle_x = min(f.root[0] for f in spec.fingers) - 15.0
     out = []
     for x, y in ends:
-        name = finger_of(float(y), fingers)
+        name = finger_of(float(y), fingers) if float(x) >= knuckle_x else None
         if name is None:
             out.append(exit_region(float(x), float(y), fingers))
             continue

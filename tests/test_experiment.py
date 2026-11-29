@@ -20,7 +20,14 @@ from ruka.experiment import (
 from ruka.flow.l0 import FlowParams
 from ruka.geometry import build, load
 from ruka.hair import generate
-from ruka.viz.basins import REGION_ORDER, exit_region, finger_spans
+from ruka.viz.basins import (
+    REGION_ORDER,
+    exit_region,
+    finger_of,
+    finger_regions,
+    finger_spans,
+    summarise_replicates,
+)
 
 HANDS = Path(__file__).resolve().parents[1] / "hands"
 FLAT_DOWN = (0.0, 0.0, -1.0)
@@ -244,3 +251,76 @@ def test_hair_pattern_shifts_the_crown_bifurcation(grid):
 
     # the two patterns must land on visibly different sides
     assert abs(fractions[0] - fractions[1]) > 0.1, f"poměry {fractions} jsou stejné"
+
+
+# ------------------------------------------------- per-finger classification
+def test_finger_of_matches_the_nearest_finger(spec):
+    fingers = finger_spans(spec)
+    for finger in spec.fingers:
+        assert finger_of(finger.root[1], fingers) == finger.name
+
+
+def test_finger_of_returns_none_off_the_fingers(spec):
+    fingers = finger_spans(spec)
+    assert finger_of(-60.0, fingers) is None
+    assert finger_of(70.0, fingers) is None
+
+
+def test_finger_regions_distinguishes_two_fingers_that_the_coarse_label_merges(
+    spec,
+):
+    """The bug this function exists for.
+
+    Two endpoints on different fingers were both "bok prstu", so the map claimed
+    certainty where there was none.
+    """
+    fingers = finger_spans(spec)
+    index = next(f for f in spec.fingers if f.name == "index")
+    little = next(f for f in spec.fingers if f.name == "little")
+    ends = np.array([
+        [index.root[0] + 10.0, index.root[1]],
+        [little.root[0] + 10.0, little.root[1]],
+    ])
+    coarse = {exit_region(x, y, fingers) for x, y in ends}
+    assert coarse == {"bok prstu"}, "hrubý klasifikátor je opravdu slije"
+
+    fine = finger_regions(ends, spec, fingers)
+    assert len(set(fine)) == 2
+    assert fine[0].startswith("index")
+    assert fine[1].startswith("little")
+
+
+def test_finger_regions_falls_back_for_off_finger_endpoints(spec):
+    fingers = finger_spans(spec)
+    ends = np.array([[-20.0, 0.0], [60.0, 70.0]])
+    labels = finger_regions(ends, spec, fingers)
+    assert labels[0] == "zápěstí"
+    assert labels[1] == "okraj dlaně"
+
+
+def test_finger_regions_marks_a_reached_tip(spec):
+    fingers = finger_spans(spec)
+    middle = next(f for f in spec.fingers if f.name == "middle")
+    ends = np.array([[middle.tip[0] + 1.0, middle.root[1]],
+                     [middle.root[0] + 5.0, middle.root[1]]])
+    labels = finger_regions(ends, spec, fingers)
+    assert "koneček" in labels[0]
+    assert "bok" in labels[1]
+
+
+def test_finger_granularity_finds_more_uncertainty_than_the_coarse_one(spec):
+    """Finer labels must never claim *more* certainty than coarse ones."""
+    fingers = finger_spans(spec)
+    rng = np.random.default_rng(0)
+    middle = next(f for f in spec.fingers if f.name == "middle")
+    index = next(f for f in spec.fingers if f.name == "index")
+    # a start whose replicates end on two different fingers
+    group = np.array([
+        [middle.tip[0], middle.root[1] + rng.normal(0, 1)],
+        [middle.tip[0], middle.root[1] + rng.normal(0, 1)],
+        [index.tip[0], index.root[1] + rng.normal(0, 1)],
+        [index.tip[0], index.root[1] + rng.normal(0, 1)],
+    ])
+    coarse = summarise_replicates([group], fingers, granularity="coarse")
+    fine = summarise_replicates([group], fingers, spec=spec, granularity="finger")
+    assert fine["purity"][0] <= coarse["purity"][0]
