@@ -272,7 +272,7 @@ def _relax(
         edge = _patch_edge(sub_thickness, params.detect_um)
         flux_x = -mobility * gx
         flux_y = -mobility * gy
-        flux_x = np.where(edge, flux_x, flux_x)
+        # zero the outward component at the contact line
         flux_x = np.where(edge & (flux_x * np.sign(gx) > 0), 0.0, flux_x)
         flux_y = np.where(edge & (flux_y * np.sign(gy) > 0), 0.0, flux_y)
 
@@ -417,10 +417,62 @@ def _contact_line_advance(
 def _translate(
     thickness: np.ndarray, grid: Grid, shift: tuple[float, float], threshold: float
 ) -> tuple[np.ndarray, bool]:
-    """Shift the whole film by a sub-cell amount, by bilinear resampling."""
+    """Shift the whole film by a sub-cell amount, by bilinear resampling.
+
+    Only the bounding box of the liquid is resampled: everywhere else the film is
+    zero and would stay zero.  On a 331 x 431 grid with a drop covering a few
+    thousand cells that is the difference between resampling 140 000 points and
+    resampling 2 000.
+    """
     dx, dy = shift
     if abs(dx) < 1e-9 and abs(dy) < 1e-9:
         return thickness, False
+
+    js, iss = _active_window(thickness, grid, margin=2)
+    if thickness[js, iss].size == 0:
+        return thickness, False
+    out = np.zeros_like(thickness)
+    out[js, iss] = _resample_patch(thickness[js, iss], grid, (js, iss), dx, dy)
+    return out, True
+
+
+def _resample_patch(
+    patch: np.ndarray,
+    grid: Grid,
+    window: tuple[slice, slice],
+    dx: float,
+    dy: float,
+) -> np.ndarray:
+    """Bilinear sample of ``patch`` at (x - dx, y - dy), within its window."""
+    js, iss = window
+    j0_abs, i0_abs = js.start, iss.start
+
+    xs = grid.X[js, iss] - dx
+    ys = grid.Y[js, iss] - dy
+    si = (xs - grid.domain.x[0]) / grid.resolution - i0_abs
+    sj = (ys - grid.domain.y[0]) / grid.resolution - j0_abs
+
+    i0 = np.floor(si).astype(int)
+    j0 = np.floor(sj).astype(int)
+    fx = si - i0
+    fy = sj - j0
+
+    h, w = patch.shape
+
+    def sample(jj, ii):
+        ok = (jj >= 0) & (jj < h) & (ii >= 0) & (ii < w)
+        return np.where(
+            ok,
+            patch[np.clip(jj, 0, h - 1), np.clip(ii, 0, w - 1)],
+            0.0,
+        )
+
+    return (
+        sample(j0, i0) * (1 - fx) * (1 - fy)
+        + sample(j0, i0 + 1) * fx * (1 - fy)
+        + sample(j0 + 1, i0) * (1 - fx) * fy
+        + sample(j0 + 1, i0 + 1) * fx * fy
+    )
 
     # sample the film at (x - dx, y - dy), i.e. move the pattern by (dx, dy)
     src_x = grid.X - dx
