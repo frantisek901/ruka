@@ -346,6 +346,27 @@ def comparison_table(runs):
     return agreement_table(runs)
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    """Start the hand editor and print its URL."""
+    import time
+
+    from ruka.web.server import serve
+
+    server, port = serve(args.spec, port=args.port)
+    url = f"http://127.0.0.1:{port}/"
+    print(f"editor ruky: {url}")
+    print("  (Ctrl+C ukončí; YAML zůstává zdroj pravdy)")
+    try:
+        while True:
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        print("\nkončím")
+    finally:
+        server.shutdown()
+        server.server_close()
+    return 0
+
+
 def _cmd_experiments(args: argparse.Namespace) -> int:
     rows = list_experiments(args.out or "out/results")
     if not rows:
@@ -440,6 +461,11 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("-o", "--out", default=None)
     c.add_argument("--fig", default=None)
     c.set_defaults(func=_cmd_compare)
+
+    sv = sub.add_parser("serve", help="spustí webový editor ruky")
+    sv.add_argument("spec", help="cesta k YAML specu ruky")
+    sv.add_argument("--port", type=int, default=8765)
+    sv.set_defaults(func=_cmd_serve)
 
     e = sub.add_parser("experiments", help="vypíše uložené experimenty")
     e.add_argument("-o", "--out", default=None)

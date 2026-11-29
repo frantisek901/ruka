@@ -16,8 +16,10 @@ v [rozhodnuti.md](rozhodnuti.md).
 | L0 tok kapky | hotovo | vážená náhodná procházka s pinningem a cenou za chlupy |
 | experiment runner | hotovo | dávky, ukládání, shrnutí, reprodukovatelnost přes seed |
 | mapy povodí a překryv cest | hotovo | dva režimy podle otázky |
-| L1 fyzikální kapka | **ne** | M3 |
-| editor, fotka, kalibrace | **ne** | M4–M6 |
+| L1 fyzikální kapka | hotovo | silová bilance, sdílená retence s L2 |
+| L2 pole tloušťky | hotovo | referenční, chlupy neumí |
+| webový editor | hotovo | YAML + posuvníky, náhled, bezpečný zápis |
+| fotka, kalibrace | **ne** | M5–M6 |
 
 ---
 
@@ -37,6 +39,12 @@ ruka run hands/abstract_v1.yaml --mode basins --spacing 10 --seed 42
 # co je uložené
 ruka experiments
 ruka show out/results/basins
+
+# srovnání modelů
+ruka compare hands/realistic_v1.yaml --models L0 L1 L2 -n 4
+
+# editor ruky v prohlížeči
+ruka serve hands/realistic_v1.yaml
 ```
 
 Parametry, které jde měnit z příkazové řádky: `--beta` (jak deterministický tok
@@ -135,6 +143,21 @@ bude se k nim dát přiřadit chyba.
 
 ---
 
+## Webový editor
+
+`ruka serve hands/*.yaml` spustí stránku s posuvníky pro sklon, výšku dlaně,
+klenbu a ohnutí jednotlivých prstů. Posuvník mění ruku v paměti a překresluje
+náhled; do souboru se zapíše, až když se zmáčkne Uložit.
+
+Dvě věci, které to dělá bezpečným:
+
+- **validace před zápisem**: nevalidní spec se zapíše do dočasného souboru,
+  zvaliduje, a teprve pak přepíše originál. Soubor na disku je jediná kopie
+  a rozbitý posuvník není záloha. Stalo se to při prvním psaní: uložení
+  zapsalo soubor a pak spadlo na validaci, takže by uživatel přišel o ruku.
+- **komentáře se ztratí**: PyYAML je neumí zachovat, takže zapsaný soubor
+  začíná upozorněním. Editor je na zkoušení, ne na údržbu specu.
+
 ## Struktura kódu
 
 ```
@@ -142,7 +165,8 @@ src/ruka/
   geometry/   spec.py → build.py → grid.py → export.py
   hair/       field.py (HairField, HairTensor), patterns.py
   flow/       l0.py (simulate_one, simulate_batch, DropTrace)
-  experiment/ design.py (kde startovat), run.py, store.py
+  experiment/ design.py (kde startovat), run.py, store.py, compare.py
+  web/        server.py (editor, standardní knihovna, žádný framework)
   viz/        heatmap, section, surface3d, paths, basins
 ```
 

@@ -76,7 +76,7 @@ plot_heatmap <- function() {
     geom_contour(aes(z = z), breaks = seq(2, 30, by = 2),
                  colour = "white", linewidth = 0.18, alpha = 0.55) +
     scale_fill_viridis_c(
-      option = "mako", direction = -1,
+      option = "D", direction = -1,
       name = "výška nad\ndeskou (mm)"
     ) +
     coord_fixed() +
