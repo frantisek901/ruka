@@ -179,6 +179,29 @@ kapilarita, její gradient byl **49× strmější** než hydrostatický (na 0,5 
 mřížce je to numerický důsledek, ne fyzika) a kapka se roztrhla. Relaxace proto
 běží jen na hydrostatice a kapilarita určuje tvar při inicializaci.
 
+## Mapa povodí: všechny tři úrovně
+
+Stejná ruka, kapka R = 6 mm, mřížka 0,5 mm. L0 nemá prahy, L1 a L2 mají.
+
+| | L0 (57 startů) | L1 (57 startů) | L2 (26 startů) |
+|---|---|---|---|
+| uteče | 57 | 33 | 5 |
+| uvízne | 0 | 14 | 21 |
+| nedojde nikam | 0 | 10 | 0 |
+| medián délky | 29 mm | 6 mm | 3 mm |
+
+L1 a L2 se shodnou na **kvalitativním závěru**: na chlupaté ruce většina kapek
+uvízne, jen menšina dojede na okraj. L0 tohle neumí vůbec — náhodná procházka
+po mřížce nikdy nemá důvod zůstat stát.
+
+Rozdíl mezi L1 a L2 je v podílu: L1 nechá utéct 58 %, L2 jen 19 %. To je
+konzistentní s nálezem ze sweepu (L2 se po každém kousku zastaví, L1 jede dál),
+a znamená, že **skutečná odpověď je někde mezi nimi** — pravděpodobně blíž L2,
+protože skutečná kapka se při pohybu deformuje.
+
+Změřit to nelze bez reálného videa. Do té doby je správná formulace „na ruce
+většina kapek uvízne", ne „uvízne 19 %" ani „uvízne 58 %".
+
 ## Mapa povodí: L0 versus L1
 
 Stejná ruka, stejných 57 startů (rozestup 15 mm), stejný seed. Kapka R = 6 mm
