@@ -91,6 +91,18 @@ Na prahu se shodnou; kousek nad ním se rozejdou. Kritérium je v obou
 modelech odvozené z téhož vzorce (`flow/capillary.py`), takže rozdíl
 v dráze je rozdíl dynamiky, ne algebry.
 
+Na devíti sklonech (0–60°) a čtyřech velikostech kapky, 36 případů:
+
+| otázka | shoda |
+|---|---|
+| pohne se kapka vůbec? | **33/36 = 92 %** |
+| jak daleko dojde, když se pohne? | L2 ujede medián **9 %** toho co L1 |
+
+Rozdíl není chyba. L1 je tuhé těleso: po překonání retence se rozjede a
+nezastaví. L2 je pole tloušťky: při pohybu se deformuje, část hybnosti
+spotřebuje na přelévání a po každém kousku se zastaví. Na otázku „pohne
+se?" se dá věřit oběma úrovním, na „jak daleko?" ani jedné.
+
 # Rozcestí na hřebeni prstu
 
 Kapka postavená přesně na temeno prostředníčku se rozdělí 91 : 109. Hřeben je
@@ -144,17 +156,22 @@ a že rozdíl není v tom, *kam* kapka dojede, ale jak spolehlivě to jde říct
 
 # Co L0 neumí: uvíznutí
 
-Stejná ruka, 57 startů, kapka R = 6 mm:
+Stejná ruka, kapka R = 6 mm:
 
-| | L0 | L1 |
-|---|---|---|
-| uteče | 57 | 33 |
-| uvízne | 0 | 14 |
-| nedojde nikam | 0 | 10 |
+| | L0 (57 startů) | L1 (57 startů) | L2 (26 startů) |
+|---|---|---|---|
+| uteče | 57 | 33 | 5 |
+| uvízne | 0 | 14 | 21 |
+| medián délky | 29 mm | 6 mm | 3 mm |
 
 L0 nemá jak uvíznout — náhodná procházka po mřížce nikdy nemá důvod zůstat
 stát. Mapa povodí z L0 je proto optimistická: ukazuje, kam by kapka dojela,
 kdyby ji nic nezastavilo.
+
+L1 a L2 se shodnou kvalitativně: **na ruce většina kapek uvízne.** V podílu
+se rozejdou (L1 nechá utéct 58 %, L2 jen 19 %), což odpovídá témuž rozdílu
+v dynamice jako u svahu. Do kalibrace je proto správná formulace „většina
+uvízne", ne konkrétní procento.
 
 # Co dál
 
@@ -175,7 +192,8 @@ se na dlani nehne. To jsou první odpovědi, které jdou zkontrolovat.
 
 # Technické poznámky
 
-- Kód: `src/ruka/`, 210 testů, `pytest`.
+- Kód: `src/ruka/`, 227 testů, `pytest`. Z toho 17 antropometrických:
+  délka ruky 192 mm, poměry prstů do 2 % od tabulek, průměry 17–23 mm.
 - Grafy: Python zapisuje tidy CSV, `R/plots.R` kreslí ggplot2.
 - Každý experiment ukládá parametry, seed a hashe do `meta.json`, takže
   každé číslo v tomto reportu jde dohledat k běhu, který ho vyrobil.
