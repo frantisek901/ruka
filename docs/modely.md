@@ -67,10 +67,16 @@ retence $\sim R$), takže mezi 2 a 2,5 mm je crossover:
 
 | $R$ | váha | retence | kritický sklon |
 |---|---|---|---|
-| 2,0 mm | 0,102 mN | 0,111 mN | nikdy |
-| 2,5 mm | 0,199 mN | 0,139 mN | 44° |
-| 4,0 mm | 0,814 mN | 0,223 mN | 16° |
-| 6,0 mm | 2,748 mN | 0,334 mN | 7° |
+| 2,0 mm | 0,102 mN | 0,175 mN | nikdy |
+| 2,5 mm | 0,199 mN | 0,218 mN | nikdy |
+| 3,0 mm | 0,343 mN | 0,262 mN | 50° |
+| 4,0 mm | 0,814 mN | 0,350 mN | 25° |
+| 6,0 mm | 2,748 mN | 0,524 mN | 11° |
+
+Retence je $\gamma\,\pi a\,\Delta\cos\theta$ s $a = R\sin\theta$
+a $\theta = 75°$; odvození v `flow/capillary.py`. Dřívější verze této
+tabulky měla retenci bez faktoru $\pi$, tedy o třetinu nižší, a crossover
+o půl milimetru jinde.
 
 Navíc kapilární tah do žlábků (podle gradientu křivosti) a odpor chlupů.
 
