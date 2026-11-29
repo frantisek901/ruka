@@ -2,6 +2,30 @@
      Tento soubor je pracovní plán projektu, udržovaný v gitu.
      Při změně rozhodnutí aktualizuj oba soubory. -->
 
+## Stav k 29. 11. 2026
+
+Tento plán byl schválen na začátku a od té doby se části odchýlily. Nemazal
+jsem původní text — je užitečné vidět, co se plánovalo a co z toho vzniklo.
+
+**Hotovo:** M0, M1, M2, M3, M4, M5, M6, M7. 231 testů, 22 commitů.
+
+**Odchylky od plánu, s důvodem:**
+
+| plán | realita | proč |
+|---|---|---|
+| numba pro horkou smyčku | všechno v numpy | L0 je 4 ms/kapku, L1 26 ms, numba by nepřinesla dost |
+| chlupy se ohýbají a slepují | chlup je pevná překážka se směrovou cenou | ohyb je v L0 nekonzistentní s energií kroku; patří do L1, kde na něj není rozpočet |
+| L2 jako lubrikační model | L2 jako tlakový potenciál s kontaktní linií | lubrikace pro 3mm kapku predikuje metry za sekundu, tedy mimo platnost modelu |
+| `web/editor.html` + `server.py` | `src/ruka/web/server.py` se stránkou v sobě | jeden soubor, žádný framework, méně kódu |
+| ruční obtahování chlupů | jen automatika (structure tensor) | na skutečné fotce se to ještě nezkoušelo; obtahování nemá smysl psát dřív |
+| extrakce trajektorie z videa | tracker hotový, reálné video chybí | čeká na Františka a Fráňu |
+
+**Co zůstalo nedodělané a je to správně:** nic z toho, co je hotové, není
+provizorní. Co není hotové, je pojmenované: reálná kalibrace, ověření L1 na víc
+svazích, ruční obtahování.
+
+---
+
 # Projekt `ruka` — plán
 
 Simulace toku kapky vody po hřbetu ruky od zápěstí ke konečkům prstů, s chlupy
