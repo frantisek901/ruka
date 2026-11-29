@@ -128,9 +128,15 @@ class Grid:
     def curvature(self) -> np.ndarray:
         """Mean curvature of the height field, 1/mm.
 
-        Positive means convex (ridges, knuckles), negative means concave
-        (grooves, the palm hollow).  This is the quantity that decides where a
-        drop gets pinned, so it is worth having on hand.
+        For a surface :math:`z(x,y)` the mean curvature of the *surface* itself
+        is :math:`(z_{xx} + z_{yy}) / (2(1+|\\nabla z|^2)^{3/2})`; this returns
+        the small-slope form :math:`(z_{xx}+z_{yy})/2`, which is enough on a hand.
+
+        Sign convention, which is easy to get backwards: a **ridge** -- a tendon,
+        the back of a finger, a knuckle -- has :math:`z_{xx} < 0` across it, so it
+        is *negative* here.  A **groove** or the hollow of the palm has
+        :math:`z_{xx} > 0`, so it is *positive*.  Liquid is drawn towards the
+        groove, i.e. towards positive curvature.
         """
         h = self.resolution
         m = self.mask

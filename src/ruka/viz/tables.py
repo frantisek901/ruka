@@ -158,3 +158,38 @@ def write_trace_reasons(traces, path: str | Path) -> Path:
         for k, t in enumerate(traces):
             fh.write(f"{k},{t.reason.value}\n")
     return path
+
+
+def write_comparison_csv(table: dict[str, np.ndarray], path: str | Path) -> Path:
+    """The per-start comparison table, one row per start, in long-ish form."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    keys = list(table)
+    models = sorted({k.split("_")[-1] for k in keys
+                     if k.startswith("end_x_")})
+    rows = []
+    for k, model in enumerate(models):
+        n = len(table[f"end_x_{model}"])
+        for idx in range(n):
+            rows.append(
+                f"{idx},{model},{table[f'end_x_{model}'][idx]:.4f},"
+                f"{table[f'end_y_{model}'][idx]:.4f},"
+                f"{table[f'length_{model}'][idx]:.4f},"
+                f"{table[f'steps_{model}'][idx]},{table[f'reason_{model}'][idx]},"
+                f"{table[f'region_{model}'][idx]}"
+            )
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        fh.write("start,model,end_x,end_y,length_mm,steps,reason,region\n")
+        fh.write("\n".join(rows))
+        fh.write("\n")
+    return path
+
+
+def write_starts_csv(starts: np.ndarray, path: str | Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        fh.write("start,x,y\n")
+        for k, (x, y) in enumerate(starts):
+            fh.write(f"{k},{x:.3f},{y:.3f}\n")
+    return path

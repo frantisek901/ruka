@@ -137,11 +137,12 @@ def _local_incline(grid: Grid, j: int, i: int, direction: tuple[float, float],
 def curvature_gradient(grid: Grid) -> tuple[np.ndarray, np.ndarray]:
     """Spatial gradient of mean curvature, 1/mm^2.
 
-    A drop on a curved surface minimises its surface energy: it is pulled towards
-    *more concave* territory, which is where the contact line is shorter.  That
-    is the force that collects water in tendon grooves and in the gutters beside
-    a knuckle, and it is the reason a drop on a ridged surface does not simply
-    take the steepest descent.
+    A drop on a curved surface minimises its surface energy, and on a surface with
+    a groove the energy is lowest in the groove.  The curvature convention in
+    :meth:`Grid.curvature` makes a groove *positive*, so the capillary drive is
+    **along +grad(kappa)**, towards higher curvature.  The sign matters: getting
+    it backwards sends every drop up onto the ridges, which looks plausible on a
+    plot and is exactly wrong.
     """
     k = grid.curvature()
     k = np.where(np.isfinite(k), k, np.nan)
@@ -204,7 +205,12 @@ def simulate_one_l1(
     angles = np.linspace(0.0, 2.0 * np.pi, params.n_directions, endpoint=False)
     dirs = np.column_stack([np.cos(angles), np.sin(angles)])
 
-    pts = [(grid.xs[i], grid.ys[j])]
+    # Position is tracked as continuous coordinates.  A drop whose advance is a
+    # fraction of a raster cell would otherwise round straight back to where it
+    # started and be reported as pinned, while the force balance says it is
+    # moving -- the most misleading kind of bug, because it looks like physics.
+    px, py = float(grid.xs[i]), float(grid.ys[j])
+    pts = [(px, py)]
     zs = [float(grid.Z[j, i])]
     step_len = max(grid.resolution, 0.5)
 
@@ -238,12 +244,11 @@ def simulate_one_l1(
 
         drive = weight * downhill_sin
 
-        # Capillary drive towards concavity.  Moving towards *lower* curvature
-        # means moving along minus the curvature gradient, so the force in
-        # direction u is  -gain * (grad k . u).
+        # Capillary drive into grooves.  A groove has positive curvature under
+        # the convention in Grid.curvature, so the pull is along +grad(kappa).
         kx = dk_dx[j, i]
         ky = dk_dy[j, i]
-        drive = drive - params.curvature_gain * (kx * dirs[:, 0] + ky * dirs[:, 1])
+        drive = drive + params.curvature_gain * (kx * dirs[:, 0] + ky * dirs[:, 1])
 
         # Hair push: travelling across hairs costs force.
         if hairs is not None:
@@ -277,8 +282,8 @@ def simulate_one_l1(
                 steps=step,
             )
 
-        nx = grid.xs[i] + dirs[best, 0] * travel
-        ny = grid.ys[j] + dirs[best, 1] * travel
+        nx = px + dirs[best, 0] * travel
+        ny = py + dirs[best, 1] * travel
         nj, ni = grid.to_index(nx, ny)
         nj, ni = int(nj), int(ni)
 
@@ -292,20 +297,10 @@ def simulate_one_l1(
                 steps=step + 1,
             )
 
-        if (nj, ni) == (j, i):
-            # The computed travel was smaller than one pixel, so the drop did not
-            # actually move.  That is a stall, not progress: report it as pinned
-            # rather than burning the step budget standing still.
-            return DropTrace(
-                points=np.array(pts, dtype=float),
-                z=np.array(zs, dtype=float),
-                reason=ExitReason.STUCK,
-                steps=step + 1,
-            )
-
+        px, py = nx, ny
+        pts.append((px, py))
+        zs.append(float(grid.Z[nj, ni]))
         j, i = nj, ni
-        pts.append((grid.xs[i], grid.ys[j]))
-        zs.append(float(grid.Z[j, i]))
 
     return DropTrace(
         points=np.array(pts, dtype=float),

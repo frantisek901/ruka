@@ -227,6 +227,37 @@ plot_trajectories <- function() {
     theme_ruka()
 }
 
+# ------------------------------------------------------- model comparison
+plot_comparison <- function() {
+  grid <- read_csv_simple("grid.csv")
+  comp <- read_csv_simple("comparison.csv")
+  starts <- read_csv_simple("starts.csv")
+  meta <- read_meta()
+
+  model_colours <- c(L0 = "#1f6fb2", L1 = "#c1272d", L2 = "#2e8b57")
+  comp$model <- factor(comp$model, levels = names(model_colours))
+
+  ggplot() +
+    hand_layer(grid, alpha = 0.28) +
+    geom_segment(
+      data = merge(comp, starts, by = "start"),
+      aes(x = x, y = y, xend = end_x, yend = end_y, colour = model),
+      linewidth = 0.55, arrow = arrow(length = unit(0.08, "cm")),
+      alpha = 0.85
+    ) +
+    geom_point(data = starts, aes(x = x, y = y), colour = "black",
+               size = 1.5, shape = 16) +
+    scale_colour_manual(values = model_colours, name = "model") +
+    coord_fixed() +
+    labs(
+      x = "x (mm)", y = "y (mm)",
+      title = meta$title %||% "srovnání modelů",
+      subtitle = paste0("stejné starty, stejná ruka; ",
+                        "šipka = kam který model kapku donese")
+    ) +
+    theme_ruka()
+}
+
 # ------------------------------------------------------------------- driver
 p <- switch(
   kind,
@@ -235,13 +266,14 @@ p <- switch(
   basins = plot_basins(),
   section = plot_section(),
   trajectories = plot_trajectories(),
+  comparison = plot_comparison(),
   stop(sprintf("neznámý typ grafu '%s'", kind))
 )
 
 width <- switch(kind, heatmap = 9, paths = 9, basins = 15, section = 6.4,
-                trajectories = 9, 9)
+                trajectories = 9, comparison = 9, 9)
 height <- switch(kind, heatmap = 5, paths = 5, basins = 5.2, section = 4.4,
-                 trajectories = 5, 5)
+                 trajectories = 5, comparison = 5.4, 5)
 
 dir.create(dirname(out_path), recursive = TRUE, showWarnings = FALSE)
 ggsave(out_path, p, width = width, height = height, dpi = 200, bg = "white")

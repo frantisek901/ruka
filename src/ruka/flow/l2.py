@@ -106,6 +106,30 @@ def initial_patch(
     return shape * (cap_volume / area) * 1000.0   # mm -> micrometres
 
 
+_POTENTIAL_CACHE: dict = {}
+
+
+def _substrate_potential_mm(
+    substrate_mm: np.ndarray, grid: Grid, tilt_x: float, tilt_y: float
+) -> np.ndarray:
+    """``z_s - x sin(alpha) - y sin(beta)``, cached per (grid, tilt).
+
+    The substrate does not change during a trace, and the tilt does not change at
+    all, so this is recomputed once per grid and tilt rather than once per
+    pressure evaluation.  Profiling put it at a third of the runtime.
+    """
+    key = (id(grid), round(tilt_x, 6), round(tilt_y, 6))
+    cached = _POTENTIAL_CACHE.get(key)
+    if cached is not None:
+        return cached
+    sub = np.nan_to_num(substrate_mm)
+    out = sub - (tilt_x * grid.X + tilt_y * grid.Y)
+    if len(_POTENTIAL_CACHE) > 8:      # keep the cache from growing without bound
+        _POTENTIAL_CACHE.clear()
+    _POTENTIAL_CACHE[key] = out
+    return out
+
+
 def pressure(
     thickness_um: np.ndarray,
     substrate_mm: np.ndarray,
@@ -128,11 +152,10 @@ def pressure(
     h_mm = thickness_um / 1000.0
     dx = grid.resolution
 
-    # potential height of the substrate: its own shape minus how far the tilt
-    # has lowered it.  A point lower in the gravity field is at lower potential,
-    # so liquid runs towards it.
-    sub = np.nan_to_num(substrate_mm)
-    potential = sub - (tilt_x * grid.X + tilt_y * grid.Y)
+    # Potential height of the substrate: its own shape minus how far the tilt has
+    # lowered it.  A point lower in the gravity field is at lower potential, so
+    # liquid runs towards it.
+    potential = _substrate_potential_mm(substrate_mm, grid, tilt_x, tilt_y)
 
     # hydrostatic: liquid head presses down
     total = RHO_G * potential - RHO_G * h_mm
@@ -168,6 +191,25 @@ def retention_kpa(thickness_um: np.ndarray, radius_mm: float,
     return float(2.0 * GAMMA * params.hysteresis / peak)
 
 
+def _active_window(thickness: np.ndarray, grid: Grid, margin: int = 4):
+    """Bounding box of the liquid, with a margin, as row and column slices.
+
+    Everything outside the box has zero thickness and cannot move, so relaxing it
+    is pure waste.  On a 331 x 431 grid a drop covers a small fraction, and this
+    is the single biggest saving available without changing the model.
+    """
+    liquid = thickness > 0
+    if not liquid.any():
+        return slice(0, 0), slice(0, 0)
+    rows = np.nonzero(liquid.any(axis=1))[0]
+    cols = np.nonzero(liquid.any(axis=0))[0]
+    j0 = max(0, rows[0] - margin)
+    j1 = min(thickness.shape[0], rows[-1] + margin + 1)
+    i0 = max(0, cols[0] - margin)
+    i1 = min(thickness.shape[1], cols[-1] + margin + 1)
+    return slice(j0, j1), slice(i0, i1)
+
+
 def _relax(
     thickness: np.ndarray,
     substrate: np.ndarray,
@@ -177,12 +219,28 @@ def _relax(
     params: L2Params,
     volume0: float,
 ) -> np.ndarray:
-    """Move liquid down the pressure gradient until the drop settles."""
+    """Move liquid down the pressure gradient until the drop settles.
+
+    Only the window containing the liquid is relaxed; the rest of the grid keeps
+    its zero thickness.
+    """
     h = grid.resolution
     for _ in range(params.relax_iters):
-        p = pressure(thickness, substrate, grid, tilt_x, tilt_y)
-        fill = np.nanmedian(p)
-        p = np.where(np.isfinite(p), p, fill)
+        js, iss = _active_window(thickness, grid)
+        if thickness[js, iss].size == 0:
+            return thickness
+
+        # Work on a sub-grid; the pressure, its gradient and the divergence all
+        # only involve the liquid and its immediate neighbourhood.
+        sub_thickness = thickness[js, iss]
+        sub_substrate = substrate[js, iss]
+        sub_potential = _substrate_potential_mm(substrate, grid, tilt_x, tilt_y)[js, iss]
+        sub_xy_x = grid.X[js, iss]
+        sub_xy_y = grid.Y[js, iss]
+
+        p = _pressure_on_patch(sub_thickness, sub_potential, h)
+        if not np.isfinite(p).all():
+            p = np.where(np.isfinite(p), p, float(np.nanmean(p)))
 
         gx = np.gradient(p, h, axis=1)
         gy = np.gradient(p, h, axis=0)
@@ -190,8 +248,8 @@ def _relax(
         # Mobility grows with the square of thickness: a thin film barely moves,
         # a deep patch moves freely.  This is what makes the model behave like a
         # drop rather than like a spreading puddle.
-        h_mm = thickness / 1000.0
-        mobility = np.where(thickness > params.detect_um, h_mm**2, 0.0)
+        h_mm = sub_thickness / 1000.0
+        mobility = np.where(sub_thickness > params.detect_um, h_mm**2, 0.0)
 
         # Dimensional analysis, because picking this constant by eye is how the
         # first version ended up 1e-5 of the needed step and appeared to do
@@ -203,15 +261,39 @@ def _relax(
         flux_y = -mobility * gy
         divergence = np.gradient(flux_x, h, axis=1) + np.gradient(flux_y, h, axis=0)
 
-        # `relax_rate` is now a dimensionless fraction of the maximum stable step
-        thickness = thickness + divergence * h * 1000.0 * params.relax_rate
-        thickness = np.where(grid.mask, np.maximum(thickness, 0.0), 0.0)
-        thickness = np.minimum(thickness, 5.0e4)
+        # `relax_rate` is a dimensionless fraction of the maximum stable step
+        sub_thickness = sub_thickness + divergence * h * 1000.0 * params.relax_rate
+        sub_thickness = np.maximum(sub_thickness, 0.0)
+        sub_thickness = np.minimum(sub_thickness, 5.0e4)
+
+        thickness = thickness.copy()
+        thickness[js, iss] = sub_thickness
+        thickness = np.where(grid.mask, thickness, 0.0)
 
         total = float(thickness[grid.mask].sum())
         if total > 1e-9:
             thickness *= volume0 / total
     return thickness
+
+
+def _pressure_on_patch(
+    thickness_um: np.ndarray, substrate_potential_mm: np.ndarray, h: float
+) -> np.ndarray:
+    """Pressure on a small patch, all arrays the same shape.
+
+    Split out of :func:`pressure` so the relaxation can work on a window without
+    recomputing the whole grid.  Same physics, less arithmetic.
+    """
+    thickness_mm = thickness_um / 1000.0
+    total = RHO_G * substrate_potential_mm - RHO_G * thickness_mm
+
+    padded = np.pad(thickness_mm, 1, mode="edge")
+    curvature = (
+        padded[:-2, 1:-1] + padded[2:, 1:-1]
+        + padded[1:-1, :-2] + padded[1:-1, 2:]
+        - 4.0 * thickness_mm
+    ) / (h * h)
+    return total - GAMMA * curvature
 
 
 def substrate_potential(

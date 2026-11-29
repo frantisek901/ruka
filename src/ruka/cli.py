@@ -239,6 +239,92 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_compare(args: argparse.Namespace) -> int:
+    """Run two or three models on the same starts and report where they diverge."""
+    import json as _json
+
+    from ruka.experiment.compare import compare_models, summarise_comparison
+    from ruka.flow.l0 import FlowParams
+    from ruka.flow.l1 import DropSpec, L1Params
+    from ruka.flow.l2 import L2Params
+    from ruka.viz import rplot, tables
+
+    spec = _with_resolution(load(args.spec), args.resolution)
+    grid = build(spec)
+    hairs = (
+        generate(grid, args.hairs, density=args.density, seed=args.seed)
+        if args.hairs and "L2" not in args.models else
+        (generate(grid, args.hairs, density=args.density, seed=args.seed)
+         if args.hairs else None)
+    )
+    gravity = grid.gravity(spec.orientation)
+
+    if args.mode == "replicate":
+        starts = replicate_starts(args.start, args.n, jitter=args.jitter,
+                                  seed=args.seed, grid=grid)
+    else:
+        starts = basin_grid(grid, spacing=args.spacing, margin=3.0)
+        if len(starts) > args.max_starts:
+            rng = np.random.default_rng(args.seed)
+            pick = rng.choice(len(starts), args.max_starts, replace=False)
+            starts = starts[np.sort(pick)]
+
+    print(f"ruka compare: {len(starts)} startů, modely {', '.join(args.models)}, "
+          f"kapka R={args.drop_radius:g} mm, res {grid.resolution} mm")
+
+    runs = compare_models(
+        grid, hairs, starts,
+        FlowParams(beta=args.beta),
+        L1Params(drop=DropSpec(radius_mm=args.drop_radius)),
+        gravity,
+        seed=args.seed or 1,
+        models=tuple(args.models),
+        l2_params=L2Params(),
+        drop_radius_mm=args.drop_radius,
+    )
+    summary = summarise_comparison(runs,
+                                   fingers=__import__("ruka.viz.basins",
+                                                      fromlist=["finger_spans"]
+                                                      ).finger_spans(spec))
+
+    out = Path(args.out or "out/results") / f"compare_{args.name or 'default'}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "summary.json").write_text(
+        _json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    print(f"  -> {out / 'summary.json'}")
+    for name, info in summary["models"].items():
+        print(f"  {name}: konce {info['exit_counts']}, "
+              f"délka {info['median_length_mm']:.0f} mm")
+    for pair, info in summary["pairs"].items():
+        print(f"  {pair}: shoda oblastí {info['same_region_fraction']*100:.0f} %, "
+              f"vzdálenost konců {info['median_endpoint_distance_mm']:.1f} mm")
+
+    base = Path(args.fig or "out/fig") / f"compare_{args.name or 'default'}"
+    data = base / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    tables.write_grid_csv(grid, data / "grid.csv")
+    tables.write_starts_csv(starts, data / "starts.csv")
+    tables.write_comparison_csv(comparison_table(runs), data / "comparison.csv")
+    tables.write_meta(
+        data, title=f"srovnání modelů: {args.name or ''}".strip(),
+        n_starts=len(starts), models=list(args.models),
+        drop_radius=args.drop_radius, resolution=grid.resolution,
+    )
+    try:
+        print(f"  -> {rplot.render('comparison', data, out / 'comparison.png')}")
+    except rplot.PlotError as exc:
+        print(f"  graf se nepovedl: {exc}", file=sys.stderr)
+        return 3
+    return 0
+
+
+def comparison_table(runs):
+    from ruka.experiment.compare import agreement_table
+
+    return agreement_table(runs)
+
+
 def _cmd_experiments(args: argparse.Namespace) -> int:
     rows = list_experiments(args.out or "out/results")
     if not rows:
@@ -308,6 +394,27 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("-o", "--out", default=None, help="kořen pro výsledky")
     r.add_argument("--fig", default=None, help="kořen pro datové tabulky grafů")
     r.set_defaults(func=_cmd_run)
+
+    c = sub.add_parser("compare", help="srovná modely na stejných startech")
+    c.add_argument("spec", help="cesta k YAML specu ruky")
+    c.add_argument("--models", nargs="+", default=["L0", "L1"],
+                   choices=["L0", "L1", "L2"])
+    c.add_argument("--mode", choices=["replicate", "basins"], default="replicate")
+    c.add_argument("--start", type=_parse_start, default=(120.0, -8.0))
+    c.add_argument("-n", type=int, default=12)
+    c.add_argument("--spacing", type=float, default=15.0)
+    c.add_argument("--max-starts", type=int, default=20)
+    c.add_argument("--jitter", type=float, default=0.5)
+    c.add_argument("--drop-radius", type=float, default=4.0)
+    c.add_argument("--hairs", default="distal")
+    c.add_argument("--density", type=float, default=20.0)
+    c.add_argument("--beta", type=float, default=3.0)
+    c.add_argument("--resolution", type=float, default=None)
+    c.add_argument("--seed", type=int, default=1)
+    c.add_argument("--name", default=None)
+    c.add_argument("-o", "--out", default=None)
+    c.add_argument("--fig", default=None)
+    c.set_defaults(func=_cmd_compare)
 
     e = sub.add_parser("experiments", help="vypíše uložené experimenty")
     e.add_argument("-o", "--out", default=None)

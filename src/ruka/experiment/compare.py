@@ -73,20 +73,40 @@ def compare_models(
     l1_params,
     gravity: tuple[float, float, float],
     seed: int = 1,
+    models: tuple[str, ...] = ("L0", "L1"),
+    l2_params=None,
+    drop_radius_mm: float = 4.0,
 ) -> dict[str, ModelRun]:
-    """Run L0 and L1 on identical starts and return both for comparison.
+    """Run each requested model on identical starts.
 
-    Any future model (L2) plugs in the same way: it only has to accept the same
-    signature as :func:`ruka.flow.l0.simulate_batch`.
+    Every level accepts the same call signature, which is what makes this a loop
+    rather than three special cases.  L2 needs two extra keyword arguments (the
+    drop radius and contact angle) because the film model has to know the size of
+    the drop it is initialising.
     """
     from ruka.flow.l1 import simulate_batch_l1
+    from ruka.flow.l2 import simulate_batch_l2
 
-    return {
-        "L0": run_model("L0", simulate_batch, grid, hairs, starts, l0_params,
-                        gravity, seed),
-        "L1": run_model("L1", simulate_batch_l1, grid, hairs, starts, l1_params,
-                        gravity, seed),
-    }
+    runs: dict[str, ModelRun] = {}
+
+    if "L0" in models:
+        runs["L0"] = run_model("L0", simulate_batch, grid, hairs, starts,
+                               l0_params, gravity, seed)
+    if "L1" in models:
+        runs["L1"] = run_model("L1", simulate_batch_l1, grid, hairs, starts,
+                               l1_params, gravity, seed)
+    if "L2" in models:
+        params2 = l2_params if l2_params is not None else _default_l2()
+        traces = simulate_batch_l2(grid, None, starts, params2, gravity, seed,
+                                   drop_radius_mm=drop_radius_mm)
+        runs["L2"] = ModelRun(name="L2", traces=traces)
+    return runs
+
+
+def _default_l2():
+    from ruka.flow.l2 import L2Params
+
+    return L2Params()
 
 
 def agreement_table(
