@@ -145,6 +145,7 @@ class Palm:
     dome: Dome
     grooves: tuple[Groove, ...] = ()
     wrist_fall: float = 4.0
+    mounds: tuple[Mound, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -171,6 +172,31 @@ class Web:
 
 
 @dataclass(frozen=True)
+class Mound:
+    """A soft muscle bulge: thenar, hypothenar, the pad at a knuckle.
+
+    An ellipsoid with a half-axes in x and y, a height, and a shape exponent that
+    controls how abruptly it falls off.  Bigger exponent = flatter top and
+    steeper sides.
+    """
+
+    center: tuple[float, float]
+    axes: tuple[float, float]
+    height: float
+    shape: float = 2.0
+    rotation_deg: float = 0.0
+
+
+@dataclass(frozen=True)
+class Phalanx:
+    """One bone of a finger, as a fraction of the finger length."""
+
+    name: str          # proximal | middle | distal
+    fraction: float    # share of the finger's length
+    crease: float      # depth of the joint crease at the joint after it, mm
+
+
+@dataclass(frozen=True)
 class Finger:
     name: str
     root: tuple[float, float]
@@ -180,6 +206,14 @@ class Finger:
     height: float
     curve: float = 0.0
     nail_from: float | None = None
+    #: Total curl in degrees.  A relaxed hand does not have straight fingers; a
+    #: curled finger makes water pool in the crease instead of running past.
+    flexion_deg: float = 0.0
+    #: Where the finger curls around, as a unit vector in the xy plane.  Empty
+    #: means "towards the palm", i.e. towards -x.
+    flex_dir: tuple[float, float] | None = None
+    #: Joint creases.  Empty means a smooth finger with no joints.
+    phalanges: tuple[Phalanx, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -193,6 +227,7 @@ class HandSpec:
     knuckles: tuple[Knuckle, ...]
     fingers: tuple[Finger, ...]
     webbing: tuple[Web, ...] = ()
+    mounds: tuple[Mound, ...] = ()
     hairs: Any | None = None
     source: Path | None = None
 
@@ -250,6 +285,67 @@ def _parse_groove(raw: dict, where: str) -> Groove:
     )
 
 
+def _parse_mound(raw: dict, where: str) -> Mound:
+    if not isinstance(raw, dict):
+        raise SpecError(f"{where}: čekám mapu s 'center', 'axes' a 'height'")
+    axes = _num_pair(_get(raw, "axes", where), f"{where}.axes")
+    if axes[0] <= 0 or axes[1] <= 0:
+        raise SpecError(f"{where}.axes: obě poloosy musí být kladné, mám {axes}")
+    shape = _num(raw.get("shape", 2.0), f"{where}.shape")
+    if shape < 1.0:
+        raise SpecError(f"{where}.shape: musí být alespoň 1, mám {shape}")
+    return Mound(
+        center=_num_pair(_get(raw, "center", where), f"{where}.center"),
+        axes=axes,
+        height=_num(_get(raw, "height", where), f"{where}.height"),
+        shape=shape,
+        rotation_deg=_num(raw.get("rotation_deg", 0.0), f"{where}.rotation_deg"),
+    )
+
+
+def _parse_mounds(mapping: dict, where: str) -> tuple[Mound, ...]:
+    raw = mapping.get("mounds") or []
+    if not isinstance(raw, list):
+        raise SpecError(f"{where}.mounds: čekám seznam")
+    return tuple(_parse_mound(m, f"{where}.mounds[{i}]") for i, m in enumerate(raw))
+
+
+def _parse_phalanges(raw) -> tuple[Phalanx, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not raw:
+        raise SpecError("anatomy.fingers[].phalanges: čekám neprázdný seznam")
+    out = []
+    total = 0.0
+    for i, ph in enumerate(raw):
+        where = f"phalanges[{i}]"
+        if not isinstance(ph, dict):
+            raise SpecError(f"{where}: čekám mapu s 'name', 'fraction' a 'crease'")
+        name = str(_get(ph, "name", where))
+        if name not in {"proximal", "middle", "distal"}:
+            raise SpecError(
+                f"{where}.name: čekám 'proximal', 'middle' nebo 'distal', "
+                f"dostal jsem {name!r}"
+            )
+        fraction = _num(_get(ph, "fraction", where), f"{where}.fraction")
+        if fraction <= 0:
+            raise SpecError(f"{where}.fraction: musí být kladný, mám {fraction}")
+        total += fraction
+        out.append(
+            Phalanx(
+                name=name,
+                fraction=fraction,
+                crease=_num(ph.get("crease", 1.0), f"{where}.crease"),
+            )
+        )
+    if abs(total - 1.0) > 0.02:
+        raise SpecError(
+            f"anatomy.fingers[].phalanges: zlomky musí dát dohromady 1.0, "
+            f"daly {total:.3f}"
+        )
+    return tuple(out)
+
+
 def _parse_anatomy(raw: dict) -> tuple[Wrist, Palm, tuple[Knuckle, ...], tuple[Finger, ...]]:
     a = _sect(raw, "anatomy", "")
 
@@ -290,6 +386,7 @@ def _parse_anatomy(raw: dict) -> tuple[Wrist, Palm, tuple[Knuckle, ...], tuple[F
         dome=dome,
         grooves=grooves,
         wrist_fall=_num(p.get("wrist_fall", 4.0), "anatomy.palm.wrist_fall"),
+        mounds=_parse_mounds(p, "anatomy.palm"),
     )
 
     knuckles_raw = a.get("knuckles") or []
@@ -344,6 +441,14 @@ def _parse_anatomy(raw: dict) -> tuple[Wrist, Palm, tuple[Knuckle, ...], tuple[F
                 raise SpecError(
                     f"{where}.nail_from: čekám zlomek mezi 0 a 1, mám {nail}"
                 )
+        flexion = _num(f.get("flexion_deg", 0.0), f"{where}.flexion_deg")
+        if not -5.0 <= flexion <= 120.0:
+            raise SpecError(
+                f"{where}.flexion_deg: čekám 0-120 stupňů ohnutí, mám {flexion}"
+            )
+        flex_dir = f.get("flex_dir")
+        if flex_dir is not None:
+            flex_dir = _num_pair(flex_dir, f"{where}.flex_dir")
         fingers.append(
             Finger(
                 name=name,
@@ -354,6 +459,9 @@ def _parse_anatomy(raw: dict) -> tuple[Wrist, Palm, tuple[Knuckle, ...], tuple[F
                 height=_num(_get(f, "height", where), f"{where}.height"),
                 curve=_num(f.get("curve", 0.0), f"{where}.curve"),
                 nail_from=nail,
+                flexion_deg=flexion,
+                flex_dir=flex_dir,
+                phalanges=_parse_phalanges(f.get("phalanges")),
             )
         )
     return wrist, palm, tuple(knuckles), tuple(fingers)
@@ -416,6 +524,7 @@ def loads(text: str, source: Path | None = None) -> HandSpec:
         knuckles=knuckles,
         fingers=fingers,
         webbing=_parse_webbing(_sect(raw, "anatomy", "")),
+        mounds=_parse_mounds(_sect(raw, "anatomy", ""), "anatomy"),
         hairs=raw.get("hairs"),
         source=source,
     )

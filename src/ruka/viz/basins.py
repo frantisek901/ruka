@@ -77,54 +77,108 @@ def finger_spans(spec) -> list[tuple[float, float, float]]:
     return out
 
 
+def summarise_replicates(
+    replicate_ends: list[np.ndarray],
+    fingers: list[tuple[float, float, float]] | None = None,
+) -> dict[str, np.ndarray]:
+    """Turn per-start replicate endpoints into the numbers the map needs.
+
+    Three quantities, each answering a different question:
+
+    * ``spread``  -- how far apart the endpoints are, in mm.  Large means the
+      start alone does not decide.
+    * ``purity``  -- fraction of replicates that leave through the *most common*
+      exit region.  1.0 means the fate is decided, 0.2 means it is a coin flip
+      among five regions.
+    * ``region``  -- the modal exit region, for colouring the map.
+    """
+    spread = np.zeros(len(replicate_ends))
+    purity = np.zeros(len(replicate_ends))
+    region = np.empty(len(replicate_ends), dtype=object)
+
+    for k, ends in enumerate(replicate_ends):
+        ends = np.atleast_2d(ends)
+        spread[k] = float(np.hypot(np.std(ends[:, 0]), np.std(ends[:, 1])))
+
+        labels = [exit_region(float(x), float(y), fingers) for x, y in ends]
+        counts = {lab: labels.count(lab) for lab in set(labels)}
+        best = max(counts, key=counts.get)
+        region[k] = best
+        purity[k] = counts[best] / len(labels)
+
+    return {"spread": spread, "purity": purity, "region": region}
+
+
 def render_basins(
     grid: Grid,
     starts: np.ndarray,
-    ends: np.ndarray,
+    regions: np.ndarray,
     path: str | Path,
     spreads: np.ndarray | None = None,
+    purity: np.ndarray | None = None,
     fingers: list[tuple[float, float, float]] | None = None,
     title: str = "",
     dpi: int = 200,
+    n_reps: int = 1,
 ) -> Path:
-    """Two-panel catchment figure."""
+    """Catchment figure: where drops go, and how much that is decided.
+
+    One panel when only single drops are available.  With replicates it grows to
+    three: the modal exit region, the spread of endpoints, and the purity of the
+    vote -- which is the panel that actually shows *where the fate is uncertain*.
+    """
     path = Path(path)
-    regions = np.array([exit_region(float(x), float(y), fingers) for x, y in ends])
+    regions = np.asarray(regions, dtype=object)
+    if regions.ndim == 2:
+        # coordinates rather than labels were passed; derive the labels
+        regions = np.array([exit_region(float(x), float(y), fingers) for x, y in regions])
     codes = np.array([REGION_ORDER.index(r) if r in REGION_ORDER else -1 for r in regions])
 
     cmap = ListedColormap(REGION_COLOURS)
     norm = BoundaryNorm(np.arange(-0.5, len(REGION_ORDER) + 0.5), cmap.N)
 
-    has_spread = spreads is not None
-    ncols = 2 if has_spread else 1
-    fig, axes = plt.subplots(1, ncols, figsize=(6.2 * ncols, 4.8),
+    panels = 1 + (spreads is not None) + (purity is not None)
+    fig, axes = plt.subplots(1, panels, figsize=(5.6 * panels, 4.8),
                              constrained_layout=True, squeeze=False)
+    backdrop = np.where(grid.mask, grid.Z, np.nan)
+    extent = (grid.domain.x[0], grid.domain.x[1],
+              grid.domain.y[0], grid.domain.y[1])
+
+    def _base(ax):
+        ax.imshow(backdrop, origin="lower", cmap="Greys", alpha=0.3,
+                  interpolation="nearest", extent=extent)
+        ax.set_aspect("equal")
+        ax.set_xlabel("x (mm)")
+        ax.set_ylabel("y (mm)")
 
     ax = axes[0, 0]
-    z = np.where(grid.mask, grid.Z, np.nan)
-    ax.imshow(z, origin="lower", cmap="Greys", alpha=0.3, interpolation="nearest",
-              extent=(grid.domain.x[0], grid.domain.x[1],
-                      grid.domain.y[0], grid.domain.y[1]))
+    _base(ax)
     sc = ax.scatter(starts[:, 0], starts[:, 1], c=codes, cmap=cmap, norm=norm,
                     s=26, marker="s", linewidths=0)
-    ax.set_aspect("equal")
     ax.set_title("kam kapka dojede")
-    ax.set_xlabel("x (mm)")
-    ax.set_ylabel("y (mm)")
     cb = fig.colorbar(sc, ax=ax, ticks=range(len(REGION_ORDER)), shrink=0.8)
     cb.ax.set_yticklabels(REGION_ORDER, fontsize=7)
 
-    if has_spread:
-        ax2 = axes[0, 1]
-        ax2.imshow(z, origin="lower", cmap="Greys", alpha=0.3, interpolation="nearest",
-                   extent=(grid.domain.x[0], grid.domain.x[1],
-                           grid.domain.y[0], grid.domain.y[1]))
-        s = ax2.scatter(starts[:, 0], starts[:, 1], c=spreads, cmap="inferno",
-                        s=26, marker="s", linewidths=0)
-        ax2.set_aspect("equal")
-        ax2.set_title("jak moc rozhoduje start")
-        ax2.set_xlabel("x (mm)")
-        fig.colorbar(s, ax=ax2, label="rozptyl konců (mm)", shrink=0.8)
+    col = 1
+    if spreads is not None:
+        ax2 = axes[0, col]
+        col += 1
+        _base(ax2)
+        sc2 = ax2.scatter(starts[:, 0], starts[:, 1], c=spreads, cmap="inferno",
+                          s=26, marker="s", linewidths=0)
+        ax2.set_title(f"rozptyl konců z {n_reps} replik")
+        fig.colorbar(sc2, ax=ax2, label="směrodatná odchylka (mm)", shrink=0.8)
+
+    if purity is not None:
+        ax3 = axes[0, col]
+        _base(ax3)
+        # reversed scale: dark = decided, bright = uncertain
+        sc3 = ax3.scatter(starts[:, 0], starts[:, 1], c=purity, cmap="RdYlGn",
+                          vmin=0.0, vmax=1.0, s=26, marker="s", linewidths=0)
+        ax3.set_title("jak je osud rozhodnutý")
+        cb3 = fig.colorbar(sc3, ax=ax3, label="podíl nejčastějšího konce",
+                           shrink=0.8)
+        cb3.set_ticks([0.0, 0.25, 0.5, 0.75, 1.0])
 
     fig.suptitle(title or "mapa povodí")
     fig.savefig(path, dpi=dpi)

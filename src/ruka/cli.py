@@ -22,29 +22,55 @@ from ruka.geometry.export import export
 from ruka.hair import generate
 
 
-def _cmd_render(args: argparse.Namespace) -> int:
-    from ruka.viz import heatmap, section, surface3d
+def _figure_root(args: argparse.Namespace, name: str) -> Path:
+    base = Path(args.fig or "out/fig") / name
+    (base / "data").mkdir(parents=True, exist_ok=True)
+    return base
 
-    spec = load(args.spec)
+
+def _cmd_render(args: argparse.Namespace) -> int:
+    """Write the hand field, then draw its figures with R."""
+    from ruka.viz import rplot, tables
+
+    spec = _with_resolution(load(args.spec), args.resolution)
     grid = build(spec)
     out = Path(args.out or f"out/{spec.name}")
     out.mkdir(parents=True, exist_ok=True)
 
-    made = []
-    if not args.only or "heatmap" in args.only:
-        made.append(heatmap.render(grid, spec, out / "heatmap.png"))
-    if not args.only or "section" in args.only:
-        made.append(section.render(grid, spec, out / "section.png"))
-    if not args.only or "3d" in args.only:
-        made.append(surface3d.render(grid, spec, out / "surface3d.png"))
-
     npz, manifest = export(grid, spec, out)
     print(f"ruka: {spec.name}  maska {grid.area_mm2:.0f} mm2  "
-          f"Z max {float(grid.Z.max()):.1f} mm")
+          f"Z max {float(grid.Z.max()):.1f} mm  res {grid.resolution} mm")
     print(f"  -> {npz}")
     print(f"  -> {manifest}")
-    for p in made:
-        print(f"  -> {p}")
+
+    figures = []
+    if not args.only or "heatmap" in args.only:
+        figures.append(("heatmap", out / "heatmap.png"))
+    if not args.only or "section" in args.only:
+        figures.append(("section", out / "section.png"))
+
+    for kind, png in figures:
+        base = Path(args.fig or "out/fig") / f"{spec.name}_{kind}"
+        data = base / "data"
+        data.mkdir(parents=True, exist_ok=True)
+        tables.write_grid_csv(grid, data / "grid.csv")
+        tables.write_meta(
+            data, name=spec.name, tilt=spec.orientation.tilt_deg,
+            resolution=grid.resolution,
+        )
+        if kind == "section":
+            xs = np.array([q[0] for q in spec.palm.outline])
+            at_x = float(xs.mean()) + 0.35 * float(xs.max() - xs.min())
+            tables.write_section_csv(grid, at_x, data / "section.csv")
+            tables.write_meta(
+                data, name=spec.name, tilt=spec.orientation.tilt_deg,
+                resolution=grid.resolution, at_x=at_x,
+            )
+        try:
+            print(f"  -> {rplot.render(kind, data, png)}")
+        except rplot.PlotError as exc:
+            print(f"  graf {kind} se nepovedl: {exc}", file=sys.stderr)
+            return 3
     return 0
 
 
@@ -82,13 +108,28 @@ def _parse_start(value: str) -> tuple[float, float]:
     return x, y
 
 
+def _with_resolution(spec, resolution: float | None):
+    """Return the spec unchanged, or a copy on a finer or coarser grid."""
+    if resolution is None:
+        return spec
+    from ruka.geometry.spec import Domain
+
+    dom = Domain(x=spec.domain.x, y=spec.domain.y, resolution=resolution)
+    return type(spec)(**{**spec.__dict__, "domain": dom})
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     from ruka.experiment.store import load_traces
-    from ruka.viz import basins, paths
+    from ruka.viz import basins
 
-    spec = load(args.spec)
+    from ruka.viz import rplot, tables
+
+    spec = _with_resolution(load(args.spec), args.resolution)
     grid = build(spec)
-    hairs = generate(grid, args.hairs, density=args.density, seed=args.seed) if args.hairs else None
+    hairs = (
+        generate(grid, args.hairs, density=args.density, seed=args.seed)
+        if args.hairs else None
+    )
     gravity = grid.gravity(spec.orientation)
 
     params = FlowParams(
@@ -100,16 +141,51 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if args.mode == "replicate":
         starts = replicate_starts(args.start, args.n, jitter=args.jitter,
                                   seed=args.seed, grid=grid)
+        groups = [starts]
         name = args.name or f"replicate_{args.start[0]:g}_{args.start[1]:g}"
     else:
         starts = basin_grid(grid, spacing=args.spacing, margin=3.0)
-        name = args.name or "basins"
+        reps = max(1, args.replicates)
+        rng = np.random.default_rng(args.seed)
+        groups = [
+            starts + rng.normal(0.0, args.jitter, size=starts.shape)
+            for _ in range(reps)
+        ]
+        for g_ in groups:
+            g_[:, :] = g_[grid.lookup_mask(g_[:, 0], g_[:, 1])]
+        groups = [g_ for g_ in groups if len(g_)]
+        name = args.name or ("basins" if reps == 1 else f"basins_r{reps}")
 
-    print(f"ruka run: {name}  {len(starts)} kapek  beta={params.beta}  "
+    n_drops = sum(len(g_) for g_ in groups)
+    print(f"ruka run: {name}  {len(starts)} startů x {len(groups)} replik "
+          f"= {n_drops} kapek  res {grid.resolution} mm  beta={params.beta}  "
           f"chlupy={args.hairs or 'žádné'}")
-    experiment = run_experiment(name, grid, hairs, starts, params, gravity,
-                                seed=args.seed)
-    out = save_experiment(experiment, args.out or "out/results")
+
+    experiments = []
+    all_traces = []
+    for k, group in enumerate(groups):
+        exp = run_experiment(
+            f"{name}_rep{k}" if len(groups) > 1 else name,
+            grid, hairs, group, params, gravity,
+            seed=None if args.seed is None else args.seed + k,
+        )
+        experiments.append(exp)
+        all_traces.extend(exp.traces)
+
+    out = save_experiment(experiments[0], args.out or "out/results")
+    # a replicate run writes the pooled table and every replicate's paths
+    if len(groups) > 1:
+        from ruka.experiment.run import L0Experiment
+        pooled = L0Experiment(
+            name=name, grid=grid, hairs=hairs, starts=starts, params=params,
+            seed=args.seed, gravity_vector=gravity, traces=all_traces,
+        )
+        experiment = pooled
+        out = save_experiment(pooled, args.out or "out/results")
+        for k, exp in enumerate(experiments):
+            save_experiment(exp, args.out or "out/results")
+    else:
+        experiment = experiments[0]
 
     summary = experiment.summary()
     print(f"  hotovo: {summary['n']} kapek, konce {summary['exit_counts']}")
@@ -119,19 +195,47 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     traces = load_traces(out)
     if args.mode == "replicate":
-        made = paths.render_paths(
-            grid, traces, out / "paths.png",
-            title=f"{name}: {len(traces)} kapek z jednoho místa",
+        base = Path(args.fig or "out/fig") / f"{name}_paths"
+        data = base / "data"
+        data.mkdir(parents=True, exist_ok=True)
+        tables.write_grid_csv(grid, data / "grid.csv")
+        tables.write_paths_csv(traces, data / "paths.csv")
+        tables.write_meta(
+            data, title=f"{name}: {len(traces)} kapek z jednoho místa",
+            n_drops=len(traces), beta=params.beta, resolution=grid.resolution,
         )
-        print(f"  -> {made}")
+        try:
+            print(f"  -> {rplot.render('paths', data, out / 'paths.png')}")
+        except rplot.PlotError as exc:
+            print(f"  graf se nepovedl: {exc}", file=sys.stderr)
+            return 3
     else:
-        ends = np.array([t.end for t in traces])
-        made = basins.render_basins(
-            grid, starts, ends, out / "basins.png",
-            fingers=basins.finger_spans(spec),
-            title=f"{name}: {len(starts)} startovních bodů",
+        ends_all = np.array([t.end for t in traces])
+        ends_by_start = np.array([t.end for t in traces]).reshape(
+            len(groups), len(starts), 2
         )
-        print(f"  -> {made}")
+        per_start = [ends_by_start[k] for k in range(len(groups))]
+        fingers = basins.finger_spans(spec)
+
+        stats = basins.summarise_replicates(
+            [ends_by_start[:, k, :] for k in range(len(starts))], fingers
+        )
+        base = Path(args.fig or "out/fig") / f"{name}_basins"
+        data = base / "data"
+        data.mkdir(parents=True, exist_ok=True)
+        tables.write_grid_csv(grid, data / "grid.csv")
+        tables.write_basin_csv(starts, stats, data / "basins.csv")
+        tables.write_meta(
+            data,
+            title=f"{name}: {len(starts)} startů, {len(groups)} replik",
+            n_starts=len(starts), n_reps=len(groups),
+            resolution=grid.resolution, beta=params.beta,
+        )
+        try:
+            print(f"  -> {rplot.render('basins', data, out / 'basins.png')}")
+        except rplot.PlotError as exc:
+            print(f"  graf se nepovedl: {exc}", file=sys.stderr)
+            return 3
     return 0
 
 
@@ -162,10 +266,12 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="ruka", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
 
-    r = sub.add_parser("render", help="vykreslí heatmapu, řez a 3D náhled")
+    r = sub.add_parser("render", help="vykreslí heatmapu a řez (ggplot2 přes R)")
     r.add_argument("spec", help="cesta k YAML specu ruky")
     r.add_argument("-o", "--out", help="výstupní adresář (výchozí out/<name>)")
-    r.add_argument("--only", nargs="+", choices=["heatmap", "section", "3d"])
+    r.add_argument("--fig", default=None, help="kořen pro datové tabulky grafů")
+    r.add_argument("--resolution", type=float, default=None)
+    r.add_argument("--only", nargs="+", choices=["heatmap", "section"])
     r.set_defaults(func=_cmd_render)
 
     i = sub.add_parser("info", help="vypíše souhrn modelu")
@@ -193,9 +299,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="práh pinningu v mm spádu")
     r.add_argument("--barrier", type=float, default=1.5,
                    help="cena za přejetí chlupu napříč, v mm")
+    r.add_argument("--replicates", type=int, default=1,
+                   help="kolik kapek na každý start v režimu basins")
+    r.add_argument("--resolution", type=float, default=None,
+                   help="rozlišení mřížky v mm; přebije hodnotu ze specu")
     r.add_argument("--seed", type=int, default=None)
     r.add_argument("--name", default=None)
     r.add_argument("-o", "--out", default=None, help="kořen pro výsledky")
+    r.add_argument("--fig", default=None, help="kořen pro datové tabulky grafů")
     r.set_defaults(func=_cmd_run)
 
     e = sub.add_parser("experiments", help="vypíše uložené experimenty")

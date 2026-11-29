@@ -1,0 +1,159 @@
+# Realistická ruka, verze 1: uvolněná ruka dospělého muže, hřbetem nahoru.
+#
+# Odlišnosti od abstract_v1:
+#   - prsty jsou mírně ohnuté (uvolněná ruka nikdy nemá prsty rovné), takže
+#     mezi články vzniká údolí, kde se voda zastaví;
+#   - každý prst má tři články (proximal/middle/distal) s kloubními záhyby;
+#   - dlaň má svalové bulky (thenar u palce, hypothenar u malíčku) a hřbet
+#     je klenutý od kloubů k zápěstí;
+#   - meziprstní blány jsou nižší a kratší, jak odpovídá natažené ruce.
+#
+# Rozměry vycházejí z antropometrických tabulek pro 50. percentil mužů:
+# délka ruky 190 mm, šířka dlaně 88 mm, průměry prstů 15-22 mm.
+
+schema: ruka/hand@1
+name: realistic_v1
+units: mm
+
+domain:
+  x: [-30, 185]
+  y: [-75, 90]
+  resolution: 0.5
+
+orientation:
+  tilt_deg: 15
+  roll_deg: 0
+  yaw_deg: 0
+
+anatomy:
+  wrist:
+    center: [0, 2]
+    half: [24, 32]
+    radius: 13
+    height: 12
+    bump: 1
+
+  palm:
+    # půdorys: dlaň je u zápěstí užší, u kloubů širší
+    height: 12
+    wrist_fall: 3.5
+    outline:
+      - [-10, -30]
+      - [12, -33]
+      - [40, -35]
+      - [62, -36]
+      - [80, -34]
+      - [90, -28]
+      - [94, -16]
+      - [95, 2]
+      - [93, 18]
+      - [88, 28]
+      - [76, 33]
+      - [58, 35]
+      - [36, 34]
+      - [12, 32]
+      - [-10, 29]
+    dome:
+      amplitude: 8
+      shape: 2.6
+    # šlachy hřbetu ruky: čtyři, rozbíhající se od zápěstí ke kloubům
+    grooves:
+      - {axis: x, at: -14, depth: 1.8, width: 4.5}
+      - {axis: x, at: -5,  depth: 2.4, width: 4.5}
+      - {axis: x, at: 5,   depth: 2.4, width: 4.5}
+      - {axis: x, at: 15,  depth: 1.8, width: 4.5}
+    # thenar (palcový val) a hypothenar (malíkový val)
+    mounds:
+      - {center: [58, 30], axes: [34, 22], height: 5.0, shape: 2.0, rotation_deg: 20}
+      - {center: [48, -30], axes: [38, 16], height: 3.0, shape: 2.2, rotation_deg: -8}
+
+  knuckles:
+    - {at: [84, -24],  radius: 7.5, bump: 3.8}
+    - {at: [88, -7],   radius: 7.5, bump: 4.0}
+    - {at: [89, 9],    radius: 7.0, bump: 3.4}
+    - {at: [84, 24],   radius: 6.2, bump: 2.6}
+
+  fingers:
+    - name: index
+      root: [86, -24]
+      tip:  [158, -28]
+      radius: 8.6
+      tip_radius: 7.4
+      height: 14.5
+      curve: 1.0
+      flexion_deg: 12
+      flex_dir: [-0.3, -1]
+      nail_from: 0.76
+      phalanges:
+        - {name: proximal, fraction: 0.46, crease: 1.1}
+        - {name: middle,   fraction: 0.31, crease: 0.8}
+        - {name: distal,   fraction: 0.23, crease: 0.0}
+
+    - name: middle
+      root: [90, -7]
+      tip:  [168, -8]
+      radius: 9.0
+      tip_radius: 7.7
+      height: 15.0
+      curve: 1.0
+      flexion_deg: 14
+      flex_dir: [0, -1]
+      nail_from: 0.78
+      phalanges:
+        - {name: proximal, fraction: 0.47, crease: 1.2}
+        - {name: middle,   fraction: 0.30, crease: 0.9}
+        - {name: distal,   fraction: 0.23, crease: 0.0}
+
+    - name: ring
+      root: [90, 9]
+      tip:  [163, 10]
+      radius: 8.4
+      tip_radius: 7.2
+      height: 14.5
+      curve: 1.0
+      flexion_deg: 16
+      flex_dir: [0.1, 1]
+      nail_from: 0.77
+      phalanges:
+        - {name: proximal, fraction: 0.46, crease: 1.1}
+        - {name: middle,   fraction: 0.31, crease: 0.8}
+        - {name: distal,   fraction: 0.23, crease: 0.0}
+
+    - name: little
+      root: [84, 24]
+      tip:  [143, 27]
+      radius: 7.4
+      tip_radius: 6.2
+      height: 13.0
+      curve: 0.9
+      flexion_deg: 18
+      flex_dir: [0.2, 1]
+      nail_from: 0.74
+      phalanges:
+        - {name: proximal, fraction: 0.45, crease: 0.9}
+        - {name: middle,   fraction: 0.31, crease: 0.7}
+        - {name: distal,   fraction: 0.24, crease: 0.0}
+
+    - name: thumb
+      root: [58, 32]
+      tip:  [118, 68]
+      radius: 11.5
+      tip_radius: 9.2
+      height: 15.5
+      curve: 1.4
+      flexion_deg: 8
+      flex_dir: [-0.6, -1]
+      nail_from: 0.80
+      phalanges:
+        - {name: proximal, fraction: 0.52, crease: 1.0}
+        - {name: distal,   fraction: 0.48, crease: 0.0}
+
+  # Meziprstní blány: nižší než u abstraktní ruky, protože prsty jsou ohnuté
+  # a kůže mezi nimi je natažená.
+  webbing:
+    - {a: [88, -19], b: [112, -17], radius: 7.5, height: 9.5, sag: 0.8}
+    - {a: [91, -1],  b: [116, 0],   radius: 7.5, height: 9.5, sag: 0.8}
+    - {a: [90, 16],  b: [110, 19],  radius: 6.8, height: 8.8, sag: 0.8}
+    - {a: [78, 33],  b: [95, 42],   radius: 8.5, height: 11.0, sag: 1.0}
+
+hairs: null
