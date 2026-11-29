@@ -26,3 +26,7 @@ out/
 data
 
 .DS_Store
+
+# Quarto reports: the HTML is generated, the .qmd is the source
+report/*.html
+report/*_files/

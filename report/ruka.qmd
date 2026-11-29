@@ -1,0 +1,183 @@
+---
+title: "Kudy poteče kapka po hřbetu ruky"
+subtitle: "Simulace toku kapky vody po ruce, kterou Malcolm drží v Jurském parku"
+author: "František Kalvas a Fráňa"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    fig-width: 9
+    fig-height: 6
+    self-contained: true
+execute:
+  echo: false
+  warning: false
+---
+
+V první části Jurského parku Ian Malcolm kápne vodu na hřbet ruky a ptá se:
+kam poteče? Odpověď nikdo nedá, protože systém je deterministický, ale citlivý
+na počáteční podmínky. Tento projekt se ptá měřitelně: **když kápnu sem, kudy
+poteče — a jak moc to závisí na tom, kam kápnu, jak velkou kapku dám a jak
+vypadá pattern chlupů?**
+
+Nejde o to uhodnout cestu jedné kapky. Jde o to změřit, kde na ruce je osud
+kapky daný tvarem ruky a kde ho rozhoduje šum.
+
+# Co je hotové
+
+| vrstva | stav |
+|---|---|
+| geometrie ruky z YAML | hotovo |
+| realistická ruka (ohnuté prsty, klouby, bulky) | hotovo |
+| pole chlupů, šest patternů, směrová vodivost | hotovo |
+| L0 — kapka jako bod, náhodná procházka | hotovo |
+| L1 — kapka s kontaktní plochou a silovou bilancí | hotovo |
+| L2 — kapka jako pole tloušťky | hotovo, pomalé |
+| experimenty, mapy povodí, srovnání modelů | hotovo |
+| webový editor ruky | hotovo |
+| extrakce chlupů z fotky | hotovo, ověřeno jen na syntetických datech |
+| kalibrační trať | připravená, ne provedená |
+
+# Ruka
+
+Ruka je výškové pole nad deskou stolu, definované v YAML. Všechno je
+v milimetrech. Builder z něj udělá mřížku 0,5 mm a tři náhledy.
+
+![Výškové pole realistické ruky. Barva je výška nad deskou, vrstevnice po 2 mm.](figures/hand_heatmap.png)
+
+Konvexní hrany — bok prstu, kloub — jsou místa, kde se kapka zastaví.
+Výškové pole je proto postavené tak, aby se stýkalo s deskou podstrmým
+svitem, ne pozvolna.
+
+Ohnuté prsty vytvářejí podélná údolí. Naměřeno: prostředníček ohnutý o 14°
+má podél osy údolí hluboké 6,6 mm, rovný prst jen 2,8 mm. To je místo, kde
+se voda v reálu zastaví a rozdělí.
+
+# Tři úrovně modelu
+
+| | kapka | hnací síla | náklad |
+|---|---|---|---|
+| **L0** | bod | vážený sklon + šum | 4 ms |
+| **L1** | tuhé těleso s kontaktní plochou | silová bilance | 26 ms |
+| **L2** | pole tloušťky | tlakový potenciál | 2 800 ms |
+
+## Co dělá velikost kapky
+
+Kapka se pohne, jen když váha po sklonu převýší retenci kontaktní linie.
+Váha roste jako $R^3$, retence jako $R$ — proto malé kapky drží a velké jedou.
+
+| $R$ | váha | retence | kritický sklon |
+|---|---|---|---|
+| 2,0 mm | 0,102 mN | 0,175 mN | nikdy |
+| 3,0 mm | 0,343 mN | 0,262 mN | 50° |
+| 4,0 mm | 0,814 mN | 0,350 mN | 25° |
+| 6,0 mm | 2,748 mN | 0,524 mN | 11° |
+
+## Kde se modely shodnou a kde ne
+
+Na hladkém svahu 15° bez chlupů — jediné místo, kde jde L1 opravdu změřit,
+protože L2 chlupy neumí:
+
+| $R$ | L1 | L2 |
+|---|---|---|
+| 3,0 mm | stojí | stojí |
+| 4,0 mm | stojí | stojí |
+| 5,0 mm | stojí | stojí |
+| 6,0 mm | 9,2 mm | 0,3 mm |
+
+Na prahu se shodnou; kousek nad ním se rozejdou. Kritérium je v obou
+modelech odvozené z téhož vzorce (`flow/capillary.py`), takže rozdíl
+v dráze je rozdíl dynamiky, ne algebry.
+
+# Rozcestí na hřebeni prstu
+
+Kapka postavená přesně na temeno prostředníčku se rozdělí 91 : 109. Hřeben je
+nestabilní rovnováha — o straně rozhoduje šum v prvních krocích.
+
+A pattern chlupů to nevymaže, ale vychýlí:
+
+| chlupy | dolů | nahoru |
+|---|---|---|
+| žádné | 91 | 109 |
+| `distal` | 132 | 68 |
+| `poisson` | 46 | 154 |
+
+# Mapa povodí
+
+Ze 77 startů po celé ruce, 6 replik na start. Panel vlevo ukazuje, kterou částí
+ruky kapka uteče; panel uprostřed, jak daleko od sebe konce jsou; panel vpravo,
+jak spolehlivě to lze předpovědět.
+
+![Mapa povodí realistické ruky. Nejistota je soustředěná na hřbetu dlaně a v sedlech mezi prsty.](figures/basins_fingers.png)
+
+Dvě čísla, která stojí za pozornost:
+
+- **23 % startů má nejistý osud** — méně než 80 % replik skončí stejně.
+- Při rozlišení 0,25 mm je rozdělení konců téměř stejné (367 vs 370 kapek
+  bokem prstu), ale medián délky cesty vyskočí z 54 na 90 mm. Náhodná
+  procházka L0 na jemnější mřížce udělá víc odboček; čísla délky z L0 proto
+  nemají fyzikální význam.
+
+# Pattern chlupů
+
+Šest patternů, stejná ruka, 30 startů, 8 replik.
+
+![Vlevo nahoře: jak moc pattern rozhoduje. Dole: rozdělení.](figures/patterns.png)
+
+| pattern | medián purity | nejistých startů |
+|---|---|---|
+| vortex | 1,00 | **23 %** |
+| aligned | 1,00 | 27 % |
+| distal | 1,00 | 33 % |
+| radial | 1,00 | 37 % |
+| feather | 0,88 | 40 % |
+| poisson | 0,88 | **43 %** |
+
+Patterny s jasným směrem dělají osud předvídatelnějším. Ověřeno na třech
+nezávislých seedech: rozdíl mezi patterny je větší než rozptyl mezi seedy.
+
+**Není to důkaz o skutečné ruce.** Je to výsledek L0 s parametrem
+`--barrier 1.5`, což je odhad. Co to ukazuje je, že aparát rozdíl změří,
+a že rozdíl není v tom, *kam* kapka dojede, ale jak spolehlivě to jde říct.
+
+# Co L0 neumí: uvíznutí
+
+Stejná ruka, 57 startů, kapka R = 6 mm:
+
+| | L0 | L1 |
+|---|---|---|
+| uteče | 57 | 33 |
+| uvízne | 0 | 14 |
+| nedojde nikam | 0 | 10 |
+
+L0 nemá jak uvíznout — náhodná procházka po mřížce nikdy nemá důvod zůstat
+stát. Mapa povodí z L0 je proto optimistická: ukazuje, kam by kapka dojela,
+kdyby ji nic nezastavilo.
+
+# Co dál
+
+Model je hotový do té míry, do jaké ho lze ověřit bez laboratoře. Zbývají
+tři věci, a každá je jiného druhu:
+
+1. **Kalibrace proti skutečné kapce.** Protokol je v `docs/kalibrace.md`,
+   tracker běží, ale reálné video zatím žádné nebylo. Dokud neproběhne,
+   jsou všechna čísla v tomto reportu čísla modelu, ne ruky.
+2. **Ověření L1 na L2** na víc případech než jeden svah. Zatím víme, že se
+   modely rozejdou kousek nad prahem — nevíme, jak daleko.
+3. **L2 zrychlit.** 2,8 s na kapku je pro srovnání s desítkami startů moc.
+   Cesta je zúžit doménu na okolí kapky.
+
+Malcolmova otázka zůstává otevřená. Ale už je z ní měřitelná věc: víme, že
+vortex kapku vede nejjistěji, že hřbet dlaně je nejistý a že velká kapka
+se na dlani nehne. To jsou první odpovědi, které jdou zkontrolovat.
+
+# Technické poznámky
+
+- Kód: `src/ruka/`, 210 testů, `pytest`.
+- Grafy: Python zapisuje tidy CSV, `R/plots.R` kreslí ggplot2.
+- Každý experiment ukládá parametry, seed a hashe do `meta.json`, takže
+  každé číslo v tomto reportu jde dohledat k běhu, který ho vyrobil.
+- Ruka je YAML (`hands/*.yaml`), editor ji umí měnit v prohlížeči
+  (`ruka serve`).
