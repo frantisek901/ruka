@@ -346,6 +346,97 @@ def comparison_table(runs):
     return agreement_table(runs)
 
 
+def _cmd_calibrate(args: argparse.Namespace) -> int:
+    """Compare a measured drop path with a simulation on the same geometry."""
+    import json as _json
+
+    from ruka.calibrate.compare import compare_track
+    from ruka.calibrate.track import Track, track_from_frames
+    from ruka.flow.l0 import FlowParams
+    from ruka.hair import generate
+    from ruka.viz import tables
+
+    if args.track_csv:
+        track = Track.from_csv(args.track_csv)
+    elif args.frames:
+        frames = [__import__("matplotlib.image", fromlist=["imread"]).imread(f)
+                  for f in args.frames]
+        track = track_from_frames(frames, fps=args.fps, px_per_mm=args.px_per_mm)
+    else:
+        print("chyba: dej --frames s cestami k obrázkům, nebo --track-csv",
+              file=sys.stderr)
+        return 2
+
+    print(f"měření: {len(track)} vzorků, průměrná jistota {track.mean_confidence:.2f}, "
+          f"délka {track.length_mm:.1f} mm")
+    if track.flagged:
+        print(f"  označené skoky: {len(track.flagged)} snímků", file=sys.stderr)
+
+    spec = _with_resolution(load(args.spec), args.resolution)
+    grid = build(spec)
+    hairs = generate(grid, args.hairs, density=args.density, seed=args.seed) if args.hairs else None
+    gravity = grid.gravity(spec.orientation)
+
+    # the simulation starts where the measurement starts
+    start = (float(track.x_mm[0]), float(track.y_mm[0]))
+    if not grid.lookup_mask(*start):
+        print(f"  pozor: start {start} není na ruce; zkontroluj px_per_mm",
+              file=sys.stderr)
+
+    params = FlowParams(beta=args.beta)
+    from ruka.flow import simulate_batch
+    trace = simulate_batch(grid, hairs, np.array([start]), params, gravity,
+                           args.seed)[0]
+
+    result = compare_track(track, trace)
+    print(f"  {result.summary()}")
+    print(f"  důvěryhodných vzorků {result.trusted_fraction:.0%}")
+
+    out = Path(args.out or "out/calibration")
+    out.mkdir(parents=True, exist_ok=True)
+    track.to_csv(out / "measured.csv")
+    (out / "comparison.json").write_text(
+        _json.dumps(
+            {
+                "frechet_mm": result.frechet_mm,
+                "endpoint_mm": result.endpoint_mm,
+                "heading_deg": result.heading_deg,
+                "length_ratio": result.length_ratio,
+                "measured_length_mm": result.measured_length_mm,
+                "simulated_length_mm": result.simulated_length_mm,
+                "trusted_fraction": result.trusted_fraction,
+                "mean_confidence": track.mean_confidence,
+                "flagged_frames": track.flagged,
+            },
+            indent=2, ensure_ascii=False,
+        ) + "\n",
+        encoding="utf-8",
+    )
+
+    # a two-path figure through R
+    data = Path(args.fig or "out/fig") / "calibration" / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    with (data / "paths.csv").open("w", encoding="utf-8", newline="") as fh:
+        fh.write("trace,step,x,y\n")
+        for k, (x, y) in enumerate(zip(track.x_mm, track.y_mm)):
+            if np.isfinite(x) and np.isfinite(y):
+                fh.write(f"measured,{k},{x:.3f},{y:.3f}\n")
+        for k, (x, y) in enumerate(trace.points):
+            fh.write(f"simulated,{k},{x[0]:.3f},{x[1]:.3f}\n")
+    tables.write_grid_csv(grid, data / "grid.csv")
+    tables.write_meta(data, title="kalibrace: měření vs simulace",
+                      frechet_mm=result.frechet_mm,
+                      measured_mm=result.measured_length_mm,
+                      simulated_mm=result.simulated_length_mm)
+    try:
+        from ruka.viz import rplot
+        print(f"  -> {rplot.render('calibration', data, out / 'calibration.png')}")
+    except Exception as exc:  # noqa: BLE001 - the numbers are already saved
+        print(f"  graf se nepovedl: {exc}", file=sys.stderr)
+    print(f"  -> {out}")
+    return 0
+
+
 def _cmd_extract(args: argparse.Namespace) -> int:
     """Read a photo and save the hair pattern it implies."""
     from ruka.hair.extract import extract
@@ -501,6 +592,21 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("-o", "--out", default=None)
     c.add_argument("--fig", default=None)
     c.set_defaults(func=_cmd_compare)
+
+    cb = sub.add_parser("calibrate", help="porovná měřenou dráhu se simulací")
+    cb.add_argument("spec", help="cesta k YAML specu ruky")
+    cb.add_argument("--frames", nargs="+", help="snímky videa v časovém pořadí")
+    cb.add_argument("--track-csv", help="už hotová trajektorie (t,x,y,confidence)")
+    cb.add_argument("--fps", type=float, default=30.0)
+    cb.add_argument("--px-per-mm", type=float, default=10.0)
+    cb.add_argument("--hairs", default="distal")
+    cb.add_argument("--density", type=float, default=20.0)
+    cb.add_argument("--beta", type=float, default=3.0)
+    cb.add_argument("--resolution", type=float, default=None)
+    cb.add_argument("--seed", type=int, default=1)
+    cb.add_argument("-o", "--out", default=None)
+    cb.add_argument("--fig", default=None)
+    cb.set_defaults(func=_cmd_calibrate)
 
     ex = sub.add_parser("extract", help="vytáhne pattern chlupů z fotky")
     ex.add_argument("image", help="cesta k obrázku")

@@ -346,6 +346,31 @@ plot_hair <- function() {
           legend.key.width = unit(0.5, "cm"))
 }
 
+# ------------------------------------------------------------ calibration
+plot_calibration <- function() {
+  grid <- read_csv_simple("grid.csv")
+  paths <- read_csv_simple("paths.csv")
+  meta <- read_meta()
+
+  ggplot() +
+    hand_layer(grid, alpha = 0.30) +
+    geom_path(data = paths, aes(x = x, y = y, colour = trace, group = trace),
+              linewidth = 1.0) +
+    geom_point(data = paths[paths$step == 0, ], aes(x = x, y = y),
+               colour = "black", size = 2) +
+    scale_colour_manual(
+      values = c(measured = "#c1272d", simulated = "#1f6fb2"),
+      name = NULL
+    ) +
+    coord_fixed() +
+    labs(x = "x (mm)", y = "y (mm)",
+         title = meta$title %||% "kalibrace",
+         subtitle = sprintf("Fréchet %.1f mm, délky %.0f vs %.0f mm",
+                            meta$frechet_mm %||% NA, meta$measured_mm %||% NA,
+                            meta$simulated_mm %||% NA)) +
+    theme_ruka()
+}
+
 # ------------------------------------------------------------------- driver
 p <- switch(
   kind,
@@ -357,13 +382,16 @@ p <- switch(
   comparison = plot_comparison(),
   patterns = plot_patterns(),
   hair = plot_hair(),
+  calibration = plot_calibration(),
   stop(sprintf("neznámý typ grafu '%s'", kind))
 )
 
 width <- switch(kind, heatmap = 9, paths = 9, basins = 15, section = 6.4,
-                trajectories = 9, comparison = 9, patterns = 10, hair = 7, 9)
+                trajectories = 9, comparison = 9, patterns = 10, hair = 7,
+                calibration = 8, 9)
 height <- switch(kind, heatmap = 5, paths = 5, basins = 5.2, section = 4.4,
-                 trajectories = 5, comparison = 5.4, patterns = 8, hair = 7, 5)
+                 trajectories = 5, comparison = 5.4, patterns = 8, hair = 7,
+                 calibration = 5.5, 5)
 
 dir.create(dirname(out_path), recursive = TRUE, showWarnings = FALSE)
 ggsave(out_path, p, width = width, height = height, dpi = 200, bg = "white")
