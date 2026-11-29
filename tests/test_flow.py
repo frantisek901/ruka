@@ -193,3 +193,32 @@ def test_trace_dataclass_handles_a_single_point():
     assert t.length_mm == 0.0
     assert t.tortuosity == 1.0
     assert t.drop_mm == 0.0
+
+
+def test_crown_bifurcation_is_robust_across_seeds(grid):
+    """The split at the crown must not be an artefact of one random seed.
+
+    If the spread between seeds were as large as the difference between hair
+    patterns, the "pattern changes the outcome" claim would be meaningless.
+    """
+    spec = load(HANDS / "abstract_v1.yaml")
+    gravity = grid.gravity(spec.orientation)
+    col = int(np.argmin(np.abs(grid.xs - 120.0)))
+    crown = max(
+        ((grid.ys[j], grid.Z[j, col]) for j in range(grid.shape[0]) if grid.mask[j, col]),
+        key=lambda p: p[1],
+    )[0]
+
+    starts = np.array([[120.0, crown]] * 120)
+    plain, distal = [], []
+    for seed in (1, 2, 3):
+        for hairs, store in ((None, plain),
+                             (generate(grid, "distal", density=20, seed=7), distal)):
+            traces = simulate_batch(grid, hairs, starts, FlowParams(beta=3.0),
+                                    gravity, seed=seed)
+            down = sum(1 for t in traces if t.end[1] < crown - 1.0)
+            up = sum(1 for t in traces if t.end[1] > crown + 1.0)
+            store.append(down / max(down + up, 1))
+
+    assert max(plain) - min(plain) < 0.15, "bez chlupů má být rozcestí symetrické"
+    assert min(distal) > max(plain), "distal musí vychýlit víc, než kolik dělá šum"

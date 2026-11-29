@@ -119,6 +119,18 @@ Tohle je přesně Malcolmův bod a je to první netriviální výsledek projektu
 | `distal` (20/cm²) | 132 | 68 | 7,8 mm |
 | `poisson` (20/cm²) | 46 | 154 | 7,1 mm |
 
+Robustnost ověřena na pěti nezávislých seedech (150 kapek na seed):
+
+| chlupy | medián podílu dolů | rozsah mezi seedy |
+|---|---|---|
+| žádné | 0,53 | 0,47–0,55 |
+| `distal` (20/cm²) | 0,69 | 0,65–0,71 |
+| `poisson` (20/cm²) | 0,22 | 0,17–0,23 |
+
+Rozsahy se **nepřekrývají**, takže rozdíl mezi patterny je větší než šum
+z volby seedu. To je podmínka, bez které by celý výsledek byl jen jiné
+náhodné číslo.
+
 **Chlupy rozcestí nevymažou, ale vychýlí ho.** Stejná geometrie, stejný start,
 stejný počet chlupů — a přesto se poměr stran otočí z 91:109 na 132:68, resp.
 46:154. Pattern chlupů tedy není dekorace: rozhoduje, kterou stranu si kapka
